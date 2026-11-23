@@ -108,7 +108,7 @@ export default function MemberCreditsCard({
                   </span>
                 </div>
                 <h3 className="text-base sm:text-lg font-heading font-black uppercase tracking-wide text-brand-white">
-                  {pendingRequest.plan?.name || "Pack Small Group"}
+                  {pendingRequest.plan?.name || "Pack Cours Adultes"}
                 </h3>
               </div>
             </div>
@@ -119,7 +119,7 @@ export default function MemberCreditsCard({
           </div>
 
           <p className="text-xs text-brand-white/70 leading-relaxed max-w-2xl">
-            Votre demande pour le <strong className="text-brand-white">{pendingRequest.plan?.name || "Pack Small Group"}</strong> a bien été enregistrée et est actuellement en attente de validation par l&apos;équipe Striking Camp. Vos crédits seront automatiquement disponibles pour réserver vos cours dès confirmation.
+            Votre demande pour le <strong className="text-brand-white">{pendingRequest.plan?.name || "Pack Cours Adultes"}</strong> a bien été enregistrée et est actuellement en attente de validation par l&apos;équipe Striking Camp. Vos crédits seront automatiquement disponibles pour réserver vos cours dès confirmation.
           </p>
         </motion.div>
       )}
@@ -143,7 +143,7 @@ export default function MemberCreditsCard({
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] font-heading font-black text-amber-400 uppercase tracking-widest px-2 py-0.5 rounded bg-amber-400/10 border border-amber-400/20 inline-block">
-                    Mes Séances Small Group
+                    Mes Séances Cours Adultes
                   </span>
                   <span className="text-xs text-brand-white/60 font-semibold">
                     {activePacks.length} pack{activePacks.length > 1 ? "s" : ""} actif{activePacks.length > 1 ? "s" : ""}
@@ -195,7 +195,7 @@ export default function MemberCreditsCard({
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs">
                     <div className="flex items-center gap-2">
                       <span className="font-heading font-black uppercase text-brand-white tracking-wide">
-                        {pack.planName || "Pack Small Group"}
+                        {pack.planName || "Pack Cours Adultes"}
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold uppercase">
                         Actif
@@ -247,14 +247,14 @@ export default function MemberCreditsCard({
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-heading font-black text-brand-blue uppercase tracking-widest px-2.5 py-0.5 rounded bg-brand-blue/15 border border-brand-blue/30 inline-block">
-                  Packs de Séances Small Group
+                  Packs de Séances Cours Adultes
                 </span>
                 <span className="text-xs text-brand-white/60">
                   Sans engagement
                 </span>
               </div>
               <h3 className="text-base sm:text-lg font-heading font-black uppercase tracking-wide text-brand-white">
-                Pack 10 séances — Small Group
+                Pack 10 séances — Cours Adultes
               </h3>
               <p className="text-xs text-brand-white/70 max-w-lg">
                 10 séances — 180 € — validité de 90 jours (3 mois). Accédez librement à toutes les disciplines adultes selon vos disponibilités.
@@ -303,7 +303,7 @@ export default function MemberCreditsCard({
                     Packs de séances
                   </span>
                   <h3 className="text-xl font-heading font-black uppercase tracking-wide text-brand-white">
-                    Pack 10 séances — Small Group
+                    Pack 10 séances — Cours Adultes
                   </h3>
                 </div>
                 <button

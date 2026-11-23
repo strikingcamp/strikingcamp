@@ -171,7 +171,7 @@ export default function AdminPlanningView({
       const res = await toggleRecurringTemplateStatusServerAction(id, newStatus);
       if (res.success) {
         showNotification(
-          `Séance Small Group ${current.discipline} (${current.day}) ${newStatus ? "activée" : "désactivée"}.`
+          `Séance Cours Adulte ${current.discipline} (${current.day}) ${newStatus ? "activée" : "désactivée"}.`
         );
         router.refresh();
       } else {

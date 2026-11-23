@@ -231,10 +231,12 @@ export default function AdminFormulesView({
           ],
           configurable: true,
         };
+      case "priv_monthly_12":
+      case "priv_annual_12":
       case "priv_monthly_8":
       case "priv_annual_8":
         return {
-          badge: "8 séances / mois (50 min)",
+          badge: "12 séances / mois (50 min)",
           slots: ["Créneaux 1-on-1 sur réservation + Accès complet Cours Adultes"],
           configurable: false,
         };
@@ -268,7 +270,7 @@ export default function AdminFormulesView({
       case "private":
         return (
           <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-400 border border-amber-500/30">
-            Cours Privé
+            Cours Individuel
           </span>
         );
       default:
@@ -406,11 +408,11 @@ export default function AdminFormulesView({
           </div>
         </div>
 
-        {/* Cours Privés Actifs */}
+        {/* Cours Individuels Actifs */}
         <div className="bg-[#0f172a]/90 border border-amber-500/20 rounded-2xl p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden shadow-lg shadow-black/20">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
-              Cours Privés
+              Cours Individuels
             </span>
           </div>
           <div className="mt-3">
@@ -418,7 +420,7 @@ export default function AdminFormulesView({
               {stats.activePrivate}
             </span>
             <span className="text-[11px] text-brand-white/50 block mt-0.5">
-              8 séances / mois (Mensuel & Annuel)
+              12 séances / mois (Mensuel & Annuel)
             </span>
           </div>
         </div>
@@ -778,19 +780,20 @@ export default function AdminFormulesView({
               {editingPlan.type === "private" && (
                 <div className="space-y-1.5 bg-amber-500/10 border border-amber-500/20 rounded-xl p-3.5">
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-amber-400">
-                    Séances privées par période <span className="text-brand-blue">*</span>
+                    Séances individuelles par période <span className="text-brand-blue">*</span>
                   </label>
                   <select
-                    value={editPrivateSessions || 8}
+                    value={editPrivateSessions || 12}
                     onChange={(e) =>
                       setEditPrivateSessions(parseInt(e.target.value, 10))
                     }
                     className="w-full bg-[#020617] border border-amber-500/30 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-brand-white focus:border-amber-400 outline-none cursor-pointer"
                   >
-                    <option value={8}>8 séances privées / mois</option>
+                    <option value={12}>12 séances individuelles / mois</option>
+                    <option value={8}>8 séances individuelles / mois (ancienne règle)</option>
                   </select>
                   <span className="text-[11px] text-amber-300/70 block mt-1">
-                    Conformément aux règles du club, les formules privées comprennent strictement 8 séances.
+                    Conformément aux règles du club, les formules de Cours Individuels comprennent 12 séances par mois.
                   </span>
                 </div>
               )}

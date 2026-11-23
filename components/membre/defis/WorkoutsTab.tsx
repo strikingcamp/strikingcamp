@@ -302,7 +302,7 @@ export default function WorkoutsTab({
             </span>
           </div>
           <p className={selectedUniverse === "striking_camp" ? "text-xs text-brand-black/70" : "text-xs text-brand-white/50"}>
-            Entraînements Hybrides • Cours Small Group en Club
+            Entraînements Hybrides • Cours Adultes en Club
           </p>
         </button>
       </div>
@@ -530,7 +530,7 @@ export default function WorkoutsTab({
               <div className="p-6 sm:p-8 rounded-2xl bg-[#0c1322] border border-brand-white/10 shadow-xl space-y-6">
                 <div className="space-y-2">
                   <div className="inline-flex items-center px-3 py-1 rounded-full bg-brand-blue/15 text-brand-blue border border-brand-blue/30 text-xs font-bold uppercase tracking-wider">
-                    Présentiel • Small Group
+                    Présentiel • Cours Adultes
                   </div>
                   <h2 className="text-2xl sm:text-3xl font-heading font-black uppercase text-brand-white tracking-wide">
                     Cours Adultes en Club
@@ -562,7 +562,7 @@ export default function WorkoutsTab({
 
                   <div className="p-4 rounded-xl bg-[#070c16]/80 border border-brand-white/10 space-y-1">
                     <span className="text-xs font-heading font-bold uppercase text-brand-blue block">
-                      Small Group Encadré
+                      Cours Adultes Encadré
                     </span>
                     <p className="text-xs text-brand-white/60">
                       Nombre de participants limité pour un coaching rapproché et une correction technique continue.

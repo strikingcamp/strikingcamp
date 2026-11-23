@@ -487,7 +487,7 @@ export interface SubmitPackRequestPayload {
 }
 
 /**
- * Soumet une demande d'offre découverte ou de pack Small Group (mode confirmation sans Stripe)
+ * Soumet une demande d'offre découverte ou de pack Cours Adultes (mode confirmation sans Stripe)
  * avec validation serveur stricte d'éligibilité unique à vie pour les offres découverte.
  */
 export async function submitPackRequest(

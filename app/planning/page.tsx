@@ -12,14 +12,14 @@ import { getDisciplinePlanningCategory, getTargetAgeGroup } from "@/lib/access-c
 export const metadata = {
   title: "Planning des Cours de Boxe et Sports de Combat à Marseille (13010)",
   description:
-    "Consultez les horaires et le planning des cours au Striking Camp Marseille (13010) : Boxe Anglaise, Kick Boxing, Muay Thaï, Lady Striking, Cours Adulte et cours privés du lundi au samedi.",
+    "Consultez les horaires et le planning des cours au Striking Camp Marseille (13010) : Boxe Anglaise, Kick Boxing, Muay Thaï, Lady Striking, Cours Adulte et cours individuels du lundi au samedi.",
   alternates: {
     canonical: "https://www.strikingcamp.com/planning",
   },
   openGraph: {
     title: "Planning des Cours de Boxe à Marseille (13010) | Striking Camp",
     description:
-      "Consultez les horaires et le planning des cours au Striking Camp Marseille (13010) : Boxe Anglaise, Kick Boxing, Muay Thaï, Lady Striking, Cours Adulte et cours privés.",
+      "Consultez les horaires et le planning des cours au Striking Camp Marseille (13010) : Boxe Anglaise, Kick Boxing, Muay Thaï, Lady Striking, Cours Adulte et cours individuels.",
     url: "https://www.strikingcamp.com/planning",
     siteName: "Striking Camp",
     locale: "fr_FR",
@@ -37,7 +37,7 @@ export const metadata = {
     card: "summary_large_image",
     title: "Planning des Cours de Boxe à Marseille (13010) | Striking Camp",
     description:
-      "Consultez les horaires et le planning des cours au Striking Camp Marseille (13010) : Boxe Anglaise, Kick Boxing, Muay Thaï, Lady Striking, Cours Adulte et cours privés.",
+      "Consultez les horaires et le planning des cours au Striking Camp Marseille (13010) : Boxe Anglaise, Kick Boxing, Muay Thaï, Lady Striking, Cours Adulte et cours individuels.",
     images: ["https://www.strikingcamp.com/sacSalle.jpg"],
   },
 };

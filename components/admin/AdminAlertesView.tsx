@@ -14,7 +14,7 @@ interface AlerteClub {
   id: string;
   title: string;
   category: "Info Club" | "Modification planning" | "Événement" | "Urgent";
-  targetAudience: "Tous les membres" | "Cours Privés" | "Small Group";
+  targetAudience: "Tous les membres" | "Cours Individuels" | "Cours Adultes" | "Cours Privés" | "Small Group";
   message: string;
   isActive: boolean;
   createdAt: string;
@@ -354,8 +354,8 @@ export default function AdminAlertesView() {
                       className="w-full bg-[#0a1120] border border-brand-white/10 rounded-xl p-3 text-brand-white focus:border-[#00d8ff] outline-none"
                     >
                       <option value="Tous les membres">Tous les membres</option>
-                      <option value="Cours Privés">Cours Privés</option>
-                      <option value="Small Group">Small Group</option>
+                      <option value="Cours Individuels">Cours Individuels</option>
+                      <option value="Cours Adultes">Cours Adultes</option>
                     </select>
                   </div>
                 </div>
@@ -472,8 +472,8 @@ export default function AdminAlertesView() {
                       className="w-full bg-[#0a1120] border border-brand-white/10 rounded-xl p-3 text-brand-white"
                     >
                       <option value="Tous les membres">Tous les membres</option>
-                      <option value="Cours Privés">Cours Privés</option>
-                      <option value="Small Group">Small Group</option>
+                      <option value="Cours Individuels">Cours Individuels</option>
+                      <option value="Cours Adultes">Cours Adultes</option>
                     </select>
                   </div>
                 </div>

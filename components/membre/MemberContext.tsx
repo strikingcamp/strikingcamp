@@ -41,7 +41,7 @@ import { formatToParisDate, formatToParisTime } from "@/lib/supabase/admin";
 export type BookingSlot = {
   id?: string;
   discipline: string;
-  sessionType: "Cours Privé" | "Cours Individuel" | "Small Group";
+  sessionType: "Cours Privé" | "Cours Individuel" | "Small Group" | "Cours Adulte";
   day: string;
   time: string;
   level?: string;
@@ -474,7 +474,7 @@ export function MemberProvider({ children }: { children: React.ReactNode }) {
       classSessionId: sessionId,
       user_id: currentUserId || undefined,
       discipline: targetSession?.discipline || "Cours Adulte",
-      sessionType: "Small Group",
+      sessionType: "Cours Adulte",
       day: targetSession ? formatToParisDate(targetSession.starts_at) : "",
       time: targetSession ? formatToParisTime(targetSession.starts_at) : "",
       startsAt: targetSession?.starts_at,

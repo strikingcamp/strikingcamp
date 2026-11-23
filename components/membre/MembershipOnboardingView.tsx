@@ -93,7 +93,18 @@ export default function MembershipOnboardingView() {
           setSelectedPlanId(essentialPlan.id);
           setSelectedDiscipline("Lady Striking");
         } else if (requestedPlanCode) {
-          const target = classicPlans.find((p) => p.code === requestedPlanCode);
+          let target = classicPlans.find((p) => p.code === requestedPlanCode);
+          // Rétrocompatibilité bidirectionnelle pour les formules de Cours Individuels (12 vs 8 séances)
+          if (!target && requestedPlanCode === "priv_monthly_12") {
+            target = classicPlans.find((p) => p.code === "priv_monthly_8");
+          } else if (!target && requestedPlanCode === "priv_monthly_8") {
+            target = classicPlans.find((p) => p.code === "priv_monthly_12");
+          } else if (!target && requestedPlanCode === "priv_annual_12") {
+            target = classicPlans.find((p) => p.code === "priv_annual_8");
+          } else if (!target && requestedPlanCode === "priv_annual_8") {
+            target = classicPlans.find((p) => p.code === "priv_annual_12");
+          }
+
           if (target) {
             setSelectedPlanId(target.id);
           } else {
@@ -568,7 +579,7 @@ export default function MembershipOnboardingView() {
                   </span>
                 </div>
                 <h3 className="text-2xl font-heading font-black uppercase text-brand-white">
-                  Pack 10 séances — Small Group
+                  Pack 10 séances — Cours Adultes
                 </h3>
                 <p className="text-xs text-brand-white/70 mt-1 max-w-xl">
                   Accès à toutes les disciplines de cours collectifs en groupe réduit. Achetez et rechargez selon votre rythme.
@@ -588,7 +599,7 @@ export default function MembershipOnboardingView() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-brand-white/85">
               <div className="flex items-center gap-2">
                 <Check size={14} className="text-brand-blue shrink-0" />
-                <span>10 crédits cours collectifs Small Group</span>
+                <span>10 crédits Cours Adultes</span>
               </div>
               <div className="flex items-center gap-2">
                 <Check size={14} className="text-brand-blue shrink-0" />
@@ -681,7 +692,7 @@ export default function MembershipOnboardingView() {
                     <div>
                       <span className="text-[10px] font-heading font-black uppercase tracking-wider text-brand-white/40 block mb-1">
                         {isPriv
-                          ? "Coaching Individuel Privé"
+                          ? "Cours Individuels"
                           : isLady
                           ? "Section 100% Féminine"
                           : isKid
@@ -799,7 +810,7 @@ export default function MembershipOnboardingView() {
                         <>
                           <div className="flex items-center gap-2">
                             <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>8 séances privées par mois</span>
+                            <span>12 séances individuelles par mois</span>
                           </div>
                           <div className="flex items-center gap-2">
                             <Check size={14} className="text-brand-blue shrink-0" />
@@ -807,7 +818,7 @@ export default function MembershipOnboardingView() {
                           </div>
                           <div className="flex items-center gap-2">
                             <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>Accès illimité aux séances Cours Adulte</span>
+                            <span>Accès illimité aux séances Cours Adultes</span>
                           </div>
                         </>
                       )}

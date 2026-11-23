@@ -145,7 +145,8 @@ export function computePlanAccess(plan: PlanLike | null | undefined): PlanAccess
     rawType === "prive" ||
     code.startsWith("priv_") ||
     rawName.includes("privé") ||
-    rawName.includes("prive");
+    rawName.includes("prive") ||
+    rawName.includes("individuel");
 
   const allowsSmallGroup =
     plan.allows_small_group === true ||

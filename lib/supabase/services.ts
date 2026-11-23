@@ -19,13 +19,13 @@ export const DEFAULT_SERVICE_SETTINGS: Record<string, boolean> = {
 export const INITIAL_SERVICES_METADATA: Omit<ServiceSetting, "id">[] = [
   {
     service_key: "private",
-    service_name: "Cours privés",
+    service_name: "Cours Individuels",
     description: "Réservations individuelles sur-mesure avec coach (50 min).",
     is_active: true,
   },
   {
     service_key: "small_group",
-    service_name: "Small Group",
+    service_name: "Cours Adultes",
     description: "Cours en groupe réduit.",
     is_active: true,
   },

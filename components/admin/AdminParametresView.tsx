@@ -654,7 +654,7 @@ export default function AdminParametresView({ initialData }: AdminParametresView
               <div className="bg-[#080d1a]/50 border border-brand-white/10 rounded-xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-heading font-bold uppercase text-brand-white/70">
-                    Cours Privés
+                    Cours Individuels
                   </span>
                   <span className="text-xl font-heading font-black text-brand-white">
                     {initialData.capacities.private} max
@@ -750,7 +750,7 @@ export default function AdminParametresView({ initialData }: AdminParametresView
                   Contrôle d&apos;accès lié aux Abonnements
                 </div>
                 <p className="text-xs text-brand-white/70 leading-relaxed">
-                  L&apos;accès aux séances Small Group exige un abonnement actif avec le flag <code>allows_small_group = true</code> ou une formule dédiée. Les cours privés décomptent le quota <code>private_sessions_quota</code>.
+                  L&apos;accès aux séances Cours Adultes exige un abonnement actif avec le flag <code>allows_small_group = true</code> ou une formule dédiée. Les cours individuels décomptent le quota <code>private_sessions_quota</code>.
                 </p>
               </div>
             </div>

@@ -216,7 +216,7 @@ export async function POST(req: NextRequest) {
         bookingId,
         discipline,
         type: rawType || "small_group",
-        typeLabel: typeLabel || "Small Group",
+        typeLabel: typeLabel || "Cours Adultes",
         price: priceFormatted,
         priceValue,
         date: formattedDate,

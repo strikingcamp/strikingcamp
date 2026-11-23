@@ -263,7 +263,7 @@ export default function AdminServicesView() {
                     <p>
                       {service.is_active
                         ? "Grille des 6 créneaux journaliers accessible et réservable."
-                        : "Planning des cours privés masqué. Réservations bloquées côté Supabase."}
+                        : "Planning des cours individuels masqué. Réservations bloquées côté Supabase."}
                     </p>
                   )}
                   {service.service_key === "events" && (

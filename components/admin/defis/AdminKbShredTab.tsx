@@ -41,7 +41,7 @@ export default function AdminKbShredTab({ onNavigateTab }: AdminKbShredTabProps)
               KB SHRED — Programmes & Sessions Hybrides
             </h2>
             <p className="text-xs sm:text-sm text-white/70 max-w-2xl">
-              Le concept signature combinant circuits Kettlebell à haute intensité métabolique (Digital à domicile/salle) et créneaux Small Group encadrés au club.
+              Le concept signature combinant circuits Kettlebell à haute intensité métabolique (Digital à domicile/salle) et créneaux Cours Adultes encadrés au club.
             </p>
           </div>
 

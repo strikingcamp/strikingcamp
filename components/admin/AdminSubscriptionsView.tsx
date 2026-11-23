@@ -114,10 +114,12 @@ export default function AdminSubscriptionsView({
 
     for (const sub of subscriptions) {
       if (sub.status === "active") {
-        if (
-          sub.planType === "small_group" ||
-          sub.planName.toLowerCase().includes("small group")
-        ) {
+        const isPriv =
+          sub.planType === "private" ||
+          sub.planName.toLowerCase().includes("privé") ||
+          sub.planName.toLowerCase().includes("individuel");
+
+        if (!isPriv) {
           activeSmallGroup++;
         } else {
           activePrivate++;
@@ -164,12 +166,15 @@ export default function AdminSubscriptionsView({
 
       // 3. Filtre type de formule
       if (typeFilter !== "all") {
-        const isSg =
-          sub.planType === "small_group" ||
-          sub.planName.toLowerCase().includes("small group");
         const isPriv =
           sub.planType === "private" ||
-          sub.planName.toLowerCase().includes("privé");
+          sub.planName.toLowerCase().includes("privé") ||
+          sub.planName.toLowerCase().includes("individuel");
+        const isSg =
+          !isPriv &&
+          (sub.planType === "small_group" ||
+           sub.planName.toLowerCase().includes("small group") ||
+           sub.planName.toLowerCase().includes("adulte"));
 
         if (typeFilter === "small_group" && !isSg) return false;
         if (typeFilter === "private" && !isPriv) return false;
@@ -437,11 +442,12 @@ export default function AdminSubscriptionsView({
 
   // Badge Catégorie de formule
   const renderCategoryBadge = (planType: string, planName: string) => {
-    const isSg =
-      planType === "small_group" ||
-      planName.toLowerCase().includes("small group");
+    const isPriv =
+      planType === "private" ||
+      planName.toLowerCase().includes("privé") ||
+      planName.toLowerCase().includes("individuel");
 
-    if (isSg) {
+    if (!isPriv) {
       return (
         <span className="px-2 py-0.5 rounded bg-brand-blue/15 text-brand-blue border border-brand-blue/30 text-[9px] font-bold uppercase tracking-wider">
           Cours Adulte
@@ -449,8 +455,8 @@ export default function AdminSubscriptionsView({
       );
     }
     return (
-      <span className="px-2 py-0.5 rounded bg-brand-white/10 text-brand-white/70 border border-brand-white/15 text-[9px] font-bold uppercase tracking-wider">
-        Privé
+      <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[9px] font-bold uppercase tracking-wider">
+        Cours Individuel
       </span>
     );
   };
@@ -519,17 +525,17 @@ export default function AdminSubscriptionsView({
           </div>
         </div>
 
-        {/* Actifs Privés */}
+        {/* Actifs Cours Individuels */}
         <div className="bg-[#0f172a]/80 border border-brand-white/10 rounded-xl p-5 shadow-lg space-y-3">
           <span className="text-xs font-bold uppercase tracking-wider text-brand-white/50 block">
-            Actifs Privés
+            Actifs Cours Individuels
           </span>
           <div className="space-y-1">
             <div className="text-3xl font-heading font-black text-brand-white">
               {stats.activePrivate}
             </div>
             <p className="text-[11px] text-brand-white/40">
-              Coaching et cours privés
+              Cours Individuels (1-on-1)
             </p>
           </div>
         </div>

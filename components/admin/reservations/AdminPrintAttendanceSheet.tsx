@@ -101,7 +101,7 @@ export default function AdminPrintAttendanceSheet({
                     {session.discipline}
                   </span>
                   <span className="text-xs font-bold bg-white border border-black px-2 py-0.5 rounded uppercase mr-2">
-                    {session.type === "private" ? "Cours Privé" : "Cours Adulte"}
+                    {session.type === "private" ? "Cours Individuel" : "Cours Adulte"}
                   </span>
                   {session.level && (
                     <span className="text-xs text-gray-700 font-medium">

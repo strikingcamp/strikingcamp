@@ -178,9 +178,9 @@ export default function PricingSection({
         prices.lady_striking = euros;
       } else if (code === "kid_boxing_season" || code === "kid_boxing") {
         prices.kid_boxing = euros;
-      } else if (code === "priv_annual_8" || (p.type === "private" && p.commitment === "annual")) {
+      } else if (code === "priv_annual_12" || code === "priv_annual_8" || (p.type === "private" && p.commitment === "annual")) {
         prices.private_annual = euros;
-      } else if (code === "priv_monthly_8" || (p.type === "private" && p.commitment === "monthly")) {
+      } else if (code === "priv_monthly_12" || code === "priv_monthly_8" || (p.type === "private" && p.commitment === "monthly")) {
         prices.private_monthly = euros;
       }
     }
@@ -206,7 +206,7 @@ export default function PricingSection({
 
         <p className="text-brand-white/75 text-sm sm:text-base leading-relaxed max-w-2xl mx-auto">
           Striking Camp propose plusieurs façons de pratiquer selon votre objectif, votre niveau et votre rythme.
-          Entraînement en groupe réduit ou coaching privé sur-mesure avec le coach Mahfoud.
+          Entraînement en groupe réduit ou coaching individuel sur-mesure avec le coach Mahfoud.
         </p>
 
         {/* Navigation rapide par ancres */}
@@ -233,7 +233,7 @@ export default function PricingSection({
             href="#cours-prives"
             className="px-4 py-2 rounded-full bg-brand-white/5 hover:bg-brand-white/10 text-brand-white/80 hover:text-brand-white text-xs font-heading font-bold uppercase tracking-wider border border-brand-white/10 transition-colors"
           >
-            Coaching Privé
+            Cours Individuels
           </a>
         </div>
       </section>
@@ -545,7 +545,7 @@ export default function PricingSection({
                     PACK 10 SÉANCES — GROUPE RÉDUIT
                   </h3>
                   <p className="text-xs text-brand-white/75 mt-1.5 leading-relaxed">
-                    La liberté totale de pratiquer toutes les disciplines Small Group. Achetable et renouvelable plusieurs fois par an.
+                    La liberté totale de pratiquer toutes les disciplines Cours Adultes. Achetable et renouvelable plusieurs fois par an.
                   </p>
                 </div>
 
@@ -706,10 +706,10 @@ export default function PricingSection({
               <span>Coaching 1-on-1 exclusif</span>
             </div>
             <h2 className="text-3xl sm:text-4xl font-heading font-black uppercase tracking-tight text-brand-white">
-              COURS <span className="text-brand-blue">PRIVÉS</span>
+              COURS <span className="text-brand-blue">INDIVIDUELS</span>
             </h2>
             <p className="text-brand-white/70 text-xs sm:text-sm">
-              L&apos;accompagnement le plus individualisé avec le coach Mahfoud Mohamed (8 séances privées par mois sur rendez-vous).
+              L&apos;accompagnement le plus individualisé avec le coach Mahfoud Mohamed (12 séances individuelles par mois sur rendez-vous).
             </p>
           </div>
 
@@ -723,13 +723,13 @@ export default function PricingSection({
                     Engagement Annuel
                   </span>
                   <span className="text-xs text-brand-white/50 font-medium">
-                    8 séances privées / mois
+                    12 séances individuelles / mois
                   </span>
                 </div>
 
                 <div>
                   <h3 className="text-2xl font-heading font-black uppercase text-brand-white">
-                    Coaching Privé — Annuel
+                    Cours Individuels — Annuel
                   </h3>
                   <p className="text-xs text-brand-white/70 mt-1.5 leading-relaxed">
                     Le programme le plus complet pour transformer sa condition physique et sa technique avec un suivi sur-mesure toute l&apos;année.
@@ -753,7 +753,7 @@ export default function PricingSection({
                 <div className="space-y-2.5 pt-4 border-t border-brand-white/10 text-xs text-brand-white/85">
                   <div className="flex items-start gap-2">
                     <CheckCircle2 size={15} className="text-brand-blue shrink-0 mt-0.5" />
-                    <span><strong>8 séances privées 1-on-1 par mois</strong> sur rendez-vous</span>
+                    <span><strong>12 séances individuelles 1-on-1 par mois</strong> sur rendez-vous</span>
                   </div>
                   <div className="flex items-start gap-2">
                     <CheckCircle2 size={15} className="text-brand-blue shrink-0 mt-0.5" />
@@ -772,8 +772,8 @@ export default function PricingSection({
 
               <div className="pt-8">
                 <Link
-                  href="/membre/adhesion?plan=priv_annual_8"
-                  onClick={() => trackBookingClick("membership", "priv_annual_8")}
+                  href="/membre/adhesion?plan=priv_annual_12"
+                  onClick={() => trackBookingClick("membership", "priv_annual_12")}
                   className="w-full py-3.5 px-4 rounded-xl bg-brand-blue hover:bg-brand-white text-brand-black font-heading font-black text-xs uppercase tracking-wider transition-all shadow-md shadow-brand-blue/20 flex items-center justify-center gap-2"
                 >
                   <span>CHOISIR CETTE FORMULE</span>
@@ -790,13 +790,13 @@ export default function PricingSection({
                     Sans Engagement
                   </span>
                   <span className="text-xs text-brand-white/50 font-medium">
-                    8 séances privées / mois
+                    12 séances individuelles / mois
                   </span>
                 </div>
 
                 <div>
                   <h3 className="text-2xl font-heading font-black uppercase text-brand-white">
-                    Coaching Privé — Mensuel
+                    Cours Individuels — Mensuel
                   </h3>
                   <p className="text-xs text-brand-white/70 mt-1.5 leading-relaxed">
                     La flexibilité du coaching sur-mesure au mois le mois, renouvelable librement selon vos échéances.
@@ -820,11 +820,11 @@ export default function PricingSection({
                 <div className="space-y-2.5 pt-4 border-t border-brand-white/10 text-xs text-brand-white/85">
                   <div className="flex items-start gap-2">
                     <CheckCircle2 size={15} className="text-brand-blue shrink-0 mt-0.5" />
-                    <span><strong>8 séances privées 1-on-1 par mois</strong> sur rendez-vous</span>
+                    <span><strong>12 séances individuelles 1-on-1 par mois</strong> sur rendez-vous</span>
                   </div>
                   <div className="flex items-start gap-2">
                     <CheckCircle2 size={15} className="text-brand-blue shrink-0 mt-0.5" />
-                    <span>Accès illimité aux cours adultes Small Group</span>
+                    <span>Accès illimité aux Cours Adultes</span>
                   </div>
                   <div className="flex items-start gap-2">
                     <CheckCircle2 size={15} className="text-brand-blue shrink-0 mt-0.5" />
@@ -839,8 +839,8 @@ export default function PricingSection({
 
               <div className="pt-8">
                 <Link
-                  href="/membre/adhesion?plan=priv_monthly_8"
-                  onClick={() => trackBookingClick("membership", "priv_monthly_8")}
+                  href="/membre/adhesion?plan=priv_monthly_12"
+                  onClick={() => trackBookingClick("membership", "priv_monthly_12")}
                   className="w-full py-3.5 px-4 rounded-xl bg-brand-white/10 hover:bg-brand-blue hover:text-brand-black text-brand-white font-heading font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2"
                 >
                   <span>CHOISIR CETTE FORMULE</span>
@@ -978,7 +978,7 @@ export default function PricingSection({
                     <div className="flex justify-between items-center">
                       <span className="text-brand-white/50">Nombre de séances :</span>
                       <strong className="text-brand-white font-bold">
-                        {selectedPackForModal.totalCredits} crédit(s) Small Group
+                        {selectedPackForModal.totalCredits} crédit(s) Cours Adultes
                       </strong>
                     </div>
                     <div className="flex justify-between items-center">

@@ -334,9 +334,15 @@ export async function getAdminDashboardData(
 
     if (!subError && subscriptionsData) {
       for (const sub of subscriptionsData) {
-        const rawPlan = Array.isArray(sub.plan) ? sub.plan[0] : sub.plan;
+        const rawPlan = (Array.isArray(sub.plan) ? sub.plan[0] : sub.plan) as any;
         const pType = (rawPlan?.type || "").toLowerCase();
-        if (pType === "small_group" || (rawPlan?.name || "").toLowerCase().includes("small group")) {
+        const isPriv =
+          pType === "private" ||
+          pType === "prive" ||
+          (rawPlan?.code || "").startsWith("priv_") ||
+          (rawPlan?.name || "").toLowerCase().includes("privé") ||
+          (rawPlan?.name || "").toLowerCase().includes("individuel");
+        if (!isPriv) {
           smallGroupCount++;
         } else {
           privateCount++;
@@ -1722,7 +1728,13 @@ export async function getAdminSubscriptionsData(
           status = "cancelled";
         } else {
           status = "active";
-          if (planType === "small_group" || planName.toLowerCase().includes("small group")) {
+          const isPriv =
+            planType === "private" ||
+            planType === "prive" ||
+            ((rawPlan as any)?.code || fallbackPlan?.code || "").startsWith("priv_") ||
+            planName.toLowerCase().includes("privé") ||
+            planName.toLowerCase().includes("individuel");
+          if (!isPriv) {
             activeSmallGroupCount++;
           } else {
             activePrivateCount++;

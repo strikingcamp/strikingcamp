@@ -103,7 +103,7 @@ export const allFaqItems: FaqItemDetailed[] = [
     category: "formules",
     question: "Quelles sont les formules d'entraînement proposées ?",
     answer:
-      "Striking Camp propose plusieurs formules d'adhésion : les Cours Adultes (Essentiel à 499 € / an ou All Access illimité à 890 € / an), la formule dédiée Lady Striking (499 € / an, 100% féminin, 3 séances / sem), le Kid Boxing pour enfants de 5 à 13 ans (349 € / saison, accès aux événements et stages), et les Cours Privés (coaching individuel 1-on-1) avec le coach Mahfoud.",
+      "Striking Camp propose plusieurs formules d'adhésion : les Cours Adultes (Essentiel à 499 € / an ou All Access illimité à 890 € / an), la formule dédiée Lady Striking (499 € / an, 100% féminin, 3 séances / sem), le Kid Boxing pour enfants de 5 à 13 ans (349 € / saison, accès aux événements et stages), et les Cours Individuels (coaching individuel 1-on-1) avec le coach Mahfoud.",
   },
   {
     category: "formules",
@@ -127,7 +127,7 @@ export const allFaqItems: FaqItemDetailed[] = [
     category: "formules",
     question: "Les formules sont-elles avec ou sans engagement ?",
     answer:
-      "Les formules Cours Adultes et Lady Striking sont proposées avec engagement annuel, le Kid Boxing pour la saison, et les Cours Privés sont disponibles au choix en formule mensuelle ou annuelle. Le détail complet de chaque offre est consultable sur la page Tarifs.",
+      "Les formules Cours Adultes et Lady Striking sont proposées avec engagement annuel, le Kid Boxing pour la saison, et les Cours Individuels sont disponibles au choix en formule mensuelle ou annuelle. Le détail complet de chaque offre est consultable sur la page Tarifs.",
   },
 
   // 5. Informations pratiques

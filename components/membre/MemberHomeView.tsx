@@ -462,7 +462,7 @@ export default function MemberHomeView({
                         {slot.discipline}
                       </span>
                       <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-brand-white/5 text-brand-white/70 border border-brand-white/10">
-                        {slot.sessionType === "Small Group" ? "Cours Adulte" : slot.sessionType === "Cours Privé" ? "Cours Individuel" : slot.sessionType}
+                        {slot.sessionType === "Small Group" || slot.sessionType === "Cours Adulte" ? "Cours Adulte" : slot.sessionType === "Cours Privé" || slot.sessionType === "Cours Individuel" ? "Cours Individuel" : slot.sessionType}
                       </span>
                     </div>
 

@@ -40,20 +40,20 @@ export interface FormatDetail {
 export const formatsData: Record<string, FormatDetail> = {
   "coaching-prive": {
     slug: "coaching-prive",
-    title: "COACHING PRIVÉ",
-    h1: "Coaching privé",
+    title: "COACHING INDIVIDUEL",
+    h1: "Coaching individuel",
     subtitle: "Un accompagnement personnalisé pour progresser avec précision et efficacité.",
     category: "Accompagnement Sur-Mesure",
     image: "/coach-parcours.jpg",
-    alt: "Séance de Coaching Privé de Boxe à Marseille 13010 - Striking Camp",
+    alt: "Séance de Coaching Individuel de Boxe à Marseille 13010 - Striking Camp",
     shortDescription: "Un accompagnement personnalisé avec un coach, adapté à votre niveau, vos objectifs et votre progression.",
     intro: [
-      "Le coaching privé au Striking Camp est la formule d'entraînement la plus individualisée et la plus efficace pour progresser à votre propre rythme.",
+      "Le coaching individuel au Striking Camp est la formule d'entraînement la plus individualisée et la plus efficace pour progresser à votre propre rythme.",
       "Aux côtés du coach Mahfoud Mohamed, vous bénéficiez d'une attention exclusive et d'un programme 100 % sur-mesure, qu'il s'agisse d'apprendre les bases techniques de la boxe, de perfectionner votre coup d'œil, ou d'optimiser votre condition physique dans un cadre privé et exigeant."
     ],
     targetAudience: {
       title: "Pour quel public ?",
-      description: "Le coaching privé s'adapte précisément à votre profil, vos contraintes d'horaires et vos attentes sportives :",
+      description: "Le coaching individuel s'adapte précisément à votre profil, vos contraintes d'horaires et vos attentes sportives :",
       items: [
         "Débutants souhaitant acquérir des bases techniques parfaites en toute sérénité",
         "Pratiquants confirmés désirant affiner leurs combinaisons, leurs feintes et leur timing",
@@ -125,8 +125,8 @@ export const formatsData: Record<string, FormatDetail> = {
       "Progression accélérée et mesurable",
       "Corrections techniques instantanées"
     ],
-    metaTitle: "Coaching Privé de Boxe à Marseille 13010",
-    metaDescription: "Bénéficiez d'un coaching privé sur-mesure au Striking Camp Marseille : cours particulier avec le coach Mahfoud, technique, pattes d'ours et progression garantie.",
+    metaTitle: "Coaching Individuel de Boxe à Marseille 13010",
+    metaDescription: "Bénéficiez d'un coaching individuel sur-mesure au Striking Camp Marseille : cours particulier avec le coach Mahfoud, technique, pattes d'ours et progression garantie.",
     preselectedType: "private"
   },
 

@@ -922,7 +922,7 @@ export default function AdminMembershipRequestsView() {
                             </span>
                             {typeof p.private_sessions_per_period === "number" && p.private_sessions_per_period > 0 && (
                               <span className="text-[10px] text-amber-300">
-                                {p.private_sessions_per_period} cours privés/m
+                                {p.private_sessions_per_period} cours individuels/m
                               </span>
                             )}
                           </div>

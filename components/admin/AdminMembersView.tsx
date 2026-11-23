@@ -526,11 +526,11 @@ export default function AdminMembersView({
           </div>
         </div>
 
-        {/* Cours Privés */}
+        {/* Cours Individuels */}
         <div className="bg-[#0f172a]/90 border border-amber-500/20 rounded-2xl p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden shadow-lg shadow-black/20">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
-              Privés
+              Individuels
             </span>
           </div>
           <div className="mt-3">
@@ -538,7 +538,7 @@ export default function AdminMembersView({
               {stats.privateMembers}
             </span>
             <span className="text-[11px] text-brand-white/50 block mt-0.5">
-              Membres Cours Privés
+              Membres Cours Individuels
             </span>
           </div>
         </div>
@@ -618,7 +618,7 @@ export default function AdminMembersView({
                 : "bg-amber-500/10 text-amber-400 hover:bg-amber-500/20"
             )}
           >
-            Cours Privés ({stats.privateMembers})
+            Cours Individuels ({stats.privateMembers})
           </button>
         </div>
 
@@ -1232,11 +1232,11 @@ export default function AdminMembersView({
               )}
             </div>
 
-            {/* Packs de Séances Small Group */}
+            {/* Packs de Séances Cours Adultes */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-brand-white/50">
-                  Packs de Séances Small Group ({(selectedMember.creditPacks || []).length})
+                  Packs de Séances Cours Adultes ({(selectedMember.creditPacks || []).length})
                 </span>
               </div>
 

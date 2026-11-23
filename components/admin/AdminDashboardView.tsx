@@ -134,7 +134,7 @@ export default function AdminDashboardView({
           </div>
         </div>
 
-        {/* Taux d'Occupation Small Group */}
+        {/* Taux d'Occupation Cours Adultes */}
         <div className="bg-[#0f172a]/80 border border-brand-white/10 rounded-xl p-5 shadow-lg space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-brand-white/50">

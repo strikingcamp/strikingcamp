@@ -32,8 +32,8 @@ export const TRIAL_PRICING: Record<TrialSessionType, TrialPricingItem> = {
   },
   private: {
     type: "private",
-    label: "Privé",
-    categoryLabel: "Cours Privé",
+    label: "Individuel",
+    categoryLabel: "Cours Individuel",
     price: 25,
     priceFormatted: "25 €",
     badge: "Tarif Essai 25 €",

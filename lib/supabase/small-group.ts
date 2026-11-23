@@ -42,7 +42,7 @@ export interface SmallGroupBooking {
   class_session_id?: string | null;
   classSessionId?: string | null;
   discipline: string;
-  sessionType: "Cours Privé" | "Small Group";
+  sessionType: "Cours Privé" | "Cours Individuel" | "Small Group" | "Cours Adulte";
   day: string;
   time: string;
   level?: string;
@@ -293,17 +293,18 @@ export async function getMemberUpcomingBookings(
       rawType === "private" ||
       rawType === "prive" ||
       (session?.discipline || "").toLowerCase().includes("privé") ||
-      (session?.discipline || "").toLowerCase().includes("prive");
-    const sessionType: "Cours Privé" | "Small Group" = isPrivate
-      ? "Cours Privé"
-      : "Small Group";
+      (session?.discipline || "").toLowerCase().includes("prive") ||
+      (session?.discipline || "").toLowerCase().includes("individuel");
+    const sessionType: "Cours Individuel" | "Cours Adulte" = isPrivate
+      ? "Cours Individuel"
+      : "Cours Adulte";
 
     result.push({
       id: b.id,
       user_id: b.user_id,
       class_session_id: b.class_session_id,
       classSessionId: b.class_session_id,
-      discipline: session?.discipline || (isPrivate ? "Cours Privé" : "Small Group"),
+      discipline: session?.discipline || (isPrivate ? "Cours Individuel" : "Cours Adulte"),
       sessionType,
       day: dayFormatted,
       time: timeFormatted,

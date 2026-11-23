@@ -261,7 +261,7 @@ export async function getWorkoutProgramsAction(filters?: {
   if (!entitlements.canAccessDigitalPrograms) {
     return {
       success: false,
-      error: "Accès aux programmes digitaux réservé aux formules Cours Privés et All Access.",
+      error: "Accès aux programmes digitaux réservé aux formules Cours Individuels et All Access.",
       data: [],
     };
   }
@@ -286,7 +286,7 @@ export async function getProgramDetailAction(programIdOrSlug: string) {
   if (!entitlements.canAccessDigitalPrograms) {
     return {
       success: false,
-      error: "Accès aux programmes digitaux réservé aux formules Cours Privés et All Access.",
+      error: "Accès aux programmes digitaux réservé aux formules Cours Individuels et All Access.",
     };
   }
 
@@ -345,7 +345,7 @@ export async function getKbShredHybridOverviewAction() {
   if (!entitlements.canAccessKBShredDigital) {
     return {
       success: false,
-      error: "Accès aux programmes KB SHRED digitaux réservé aux formules Cours Privés et All Access.",
+      error: "Accès aux programmes KB SHRED digitaux réservé aux formules Cours Individuels et All Access.",
     };
   }
 

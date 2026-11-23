@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 // TYPES
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-type Category = "Cours privés" | "Small Group";
+type Category = "Cours Individuels" | "Cours Adultes";
 type DayName = "Lundi" | "Mardi" | "Mercredi" | "Jeudi" | "Vendredi" | "Samedi";
 
 interface DemoSlot {
@@ -169,8 +169,9 @@ function generateSlotsFromData(
           rawType === "private" ||
           rawType === "prive" ||
           (s.discipline || "").toLowerCase().includes("privé") ||
-          (s.discipline || "").toLowerCase().includes("prive");
-        const category: Category = isPriv ? "Cours privés" : "Small Group";
+          (s.discipline || "").toLowerCase().includes("prive") ||
+          (s.discipline || "").toLowerCase().includes("individuel");
+        const category: Category = isPriv ? "Cours Individuels" : "Cours Adultes";
 
         const isCardio =
           (s.level || "").toLowerCase().includes("cardio") ||
@@ -294,18 +295,18 @@ export default function MemberPlanningView() {
     const canAccessPrivate = isPrivateEnabled && hasPrivateAccess;
     const canAccessSmallGroup = isSmallGroupEnabled && (hasSmallGroupAccess || hasCreditAccess || !hasActiveSubscription);
 
-    if (canAccessPrivate) cats.push("Cours privés");
-    if (canAccessSmallGroup) cats.push("Small Group");
+    if (canAccessPrivate) cats.push("Cours Individuels");
+    if (canAccessSmallGroup) cats.push("Cours Adultes");
 
     // Fallback de sécurité si aucun abonnement actif détecté
     if (cats.length === 0 && isSmallGroupEnabled) {
-      cats.push("Small Group");
+      cats.push("Cours Adultes");
     }
     return cats;
   }, [isPrivateEnabled, hasPrivateAccess, isSmallGroupEnabled, hasSmallGroupAccess, hasCreditAccess, hasActiveSubscription]);
 
   // Onglets & Navigation
-  const [activeCategory, setActiveCategory] = useState<Category>(() => availableCategories[0] || "Small Group");
+  const [activeCategory, setActiveCategory] = useState<Category>(() => availableCategories[0] || "Cours Adultes");
   const [weekOffset, setWeekOffset] = useState<number>(0);
 
   // Synchronisation automatique de la catégorie active selon les droits réels
@@ -431,8 +432,8 @@ export default function MemberPlanningView() {
       dayDateMap
     );
     return rawSlots.filter(s => {
-      if (s.category === "Small Group" && !isSmallGroupEnabled) return false;
-      if (s.category === "Cours privés" && !isPrivateEnabled) return false;
+      if (s.category === "Cours Adultes" && !isSmallGroupEnabled) return false;
+      if (s.category === "Cours Individuels" && !isPrivateEnabled) return false;
       return true;
     });
   }, [availableSessions, userBookings, allConfirmedBookings, currentUserId, mondayDate, dayDateMap, isSmallGroupEnabled, isPrivateEnabled]);
@@ -440,7 +441,7 @@ export default function MemberPlanningView() {
   // Créneaux privés pour le jour sélectionné (triés chronologiquement)
   const privateSlotsForSelectedDay = useMemo(() => {
     return slots
-      .filter(s => s.category === "Cours privés" && s.day === selectedDayName)
+      .filter(s => s.category === "Cours Individuels" && s.day === selectedDayName)
       .sort((a, b) => a.startTime.localeCompare(b.startTime));
   }, [slots, selectedDayName]);
 
@@ -569,12 +570,12 @@ export default function MemberPlanningView() {
     setIsSubmitting(true);
     setBookingError(null);
 
-    const isPriv = selectedSlotForBooking.category === "Cours privés";
+    const isPriv = selectedSlotForBooking.category === "Cours Individuels";
     const discipline = isPriv ? selectedDiscipline : selectedSlotForBooking.discipline;
     const level = isPriv ? selectedLevel : selectedSlotForBooking.level;
     const day = selectedSlotForBooking.day;
 
-    // 1. Réservation réelle Small Group via RPC Supabase
+    // 1. Réservation réelle Cours Adultes via RPC Supabase
     if (!isPriv) {
       const targetSessionId = selectedSlotForBooking.classSessionId || selectedSlotForBooking.id;
 
@@ -632,7 +633,7 @@ export default function MemberPlanningView() {
     setBookingError(null);
 
     try {
-      const isPriv = slotForCancel.category === "Cours privés";
+      const isPriv = slotForCancel.category === "Cours Individuels";
       const targetSessionId = slotForCancel.classSessionId || slotForCancel.id;
 
       let bookingIdToCancel = slotForCancel.bookingId;
@@ -708,12 +709,12 @@ export default function MemberPlanningView() {
           ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       {availableCategories.length > 1 && (
         <div className="bg-[#0f172a] p-1.5 rounded-2xl border border-brand-white/10 grid grid-cols-2 gap-1.5 shadow-xl shadow-black/30">
-          {availableCategories.includes("Cours privés") && (
+          {availableCategories.includes("Cours Individuels") && (
             <button
-              onClick={() => setActiveCategory("Cours privés")}
+              onClick={() => setActiveCategory("Cours Individuels")}
               className={cn(
                 "py-3.5 px-2 rounded-xl font-heading font-black text-xs sm:text-sm uppercase tracking-wider transition-all duration-200 cursor-pointer flex items-center justify-center gap-2",
-                activeCategory === "Cours privés"
+                activeCategory === "Cours Individuels"
                   ? "bg-[#00d8ff] text-black shadow-lg shadow-[#00d8ff]/20"
                   : "text-brand-white/70 hover:text-brand-white hover:bg-brand-white/5"
               )}
@@ -722,17 +723,17 @@ export default function MemberPlanningView() {
             </button>
           )}
 
-          {availableCategories.includes("Small Group") && (
+          {availableCategories.includes("Cours Adultes") && (
             <button
-              onClick={() => setActiveCategory("Small Group")}
+              onClick={() => setActiveCategory("Cours Adultes")}
               className={cn(
                 "py-3.5 px-2 rounded-xl font-heading font-black text-xs sm:text-sm uppercase tracking-wider transition-all duration-200 cursor-pointer flex items-center justify-center gap-2",
-                activeCategory === "Small Group"
+                activeCategory === "Cours Adultes"
                   ? "bg-[#00d8ff] text-black shadow-lg shadow-[#00d8ff]/20"
                   : "text-brand-white/70 hover:text-brand-white hover:bg-brand-white/5"
               )}
             >
-              <span>Cours Adulte</span>
+              <span>Cours Adultes</span>
             </button>
           )}
         </div>
@@ -775,9 +776,9 @@ export default function MemberPlanningView() {
       </div>
 
       {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-          SECTION 1 : COURS PRIVÉS (PARCOURS EN ENTONNOIR)
+          SECTION 1 : COURS INDIVIDUELS (PARCOURS EN ENTONNOIR)
           ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
-      {activeCategory === "Cours privés" && (
+      {activeCategory === "Cours Individuels" && (
         <div className="space-y-6">
 
           {/* En-tête Quota Bleu/Cyan Striking Camp */}
@@ -925,7 +926,7 @@ export default function MemberPlanningView() {
                 {DAYS_ORDER.map(day => {
                   const isSel = selectedDayName === day;
                   const dayInfo = dayDateMap[day];
-                  const daySlotsCount = slots.filter(s => s.category === "Cours privés" && s.day === day).length;
+                  const daySlotsCount = slots.filter(s => s.category === "Cours Individuels" && s.day === day).length;
                   const isPastDay = Boolean(dayInfo?.dateStr && dayInfo.dateStr < parisTodayStr);
 
                   return (
@@ -1163,9 +1164,9 @@ export default function MemberPlanningView() {
       )}
 
       {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-          SECTION 2 : SMALL GROUP (AFFICHAGE PAR JOUR DU CALENDRIER RÉEL)
+          SECTION 2 : COURS ADULTES (AFFICHAGE PAR JOUR DU CALENDRIER RÉEL)
           ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
-      {activeCategory === "Small Group" && (
+      {activeCategory === "Cours Adultes" && (
         <div className="space-y-6">
           {/* Banner adaptatif selon la formule du membre */}
           {isEssential ? (
@@ -1225,7 +1226,7 @@ export default function MemberPlanningView() {
                   </span>
                 </div>
                 <p className="text-[11px] text-brand-white/60">
-                  Vous pouvez réserver n&apos;importe quel créneau Small Group avec vos crédits disponibles.
+                  Vous pouvez réserver n&apos;importe quel créneau Cours Adultes avec vos crédits disponibles.
                 </p>
               </div>
               <div className="flex items-center gap-3 shrink-0">
@@ -1245,7 +1246,7 @@ export default function MemberPlanningView() {
                     Demande en attente
                   </span>
                   <span className="text-xs font-bold text-brand-white">
-                    {pendingPackRequest.plan?.name || "Pack Small Group"}
+                    {pendingPackRequest.plan?.name || "Pack Cours Adultes"}
                   </span>
                 </div>
                 <p className="text-[11px] text-brand-white/70">
@@ -1571,7 +1572,7 @@ export default function MemberPlanningView() {
                 </button>
               </div>
 
-              {selectedSlotForBooking.category === "Cours privés" && (
+              {selectedSlotForBooking.category === "Cours Individuels" && (
                 <div className="p-3.5 bg-[#0b1b33] border border-[#00d8ff]/30 rounded-xl flex items-center justify-between">
                   <div className="text-xs">
                     <span className="font-bold text-[#00d8ff] block uppercase">Décompte de séance</span>
@@ -1583,7 +1584,7 @@ export default function MemberPlanningView() {
                 </div>
               )}
 
-              {selectedSlotForBooking.category === "Small Group" && !hasActiveSubscription && !hasSmallGroupAccess && hasCreditAccess && (
+              {selectedSlotForBooking.category === "Cours Adultes" && !hasActiveSubscription && !hasSmallGroupAccess && hasCreditAccess && (
                 <div className="p-3.5 bg-[#0b1b33] border border-[#00d8ff]/30 rounded-xl flex items-center justify-between">
                   <div className="text-xs">
                     <span className="font-bold text-[#00d8ff] block uppercase">Décompte Pack de séances</span>
@@ -1599,13 +1600,13 @@ export default function MemberPlanningView() {
                 <div className="flex justify-between border-b border-brand-white/10 pb-2">
                   <span className="text-brand-white/50 uppercase">Discipline</span>
                   <span className="font-bold text-brand-white">
-                    {selectedSlotForBooking.category === "Cours privés" ? selectedDiscipline : selectedSlotForBooking.discipline}
+                    {selectedSlotForBooking.category === "Cours Individuels" ? selectedDiscipline : selectedSlotForBooking.discipline}
                   </span>
                 </div>
                 <div className="flex justify-between border-b border-brand-white/10 pb-2">
                   <span className="text-brand-white/50 uppercase">Niveau</span>
                   <span className="font-bold text-[#00d8ff]">
-                    {selectedSlotForBooking.category === "Cours privés" ? selectedLevel : selectedSlotForBooking.level}
+                    {selectedSlotForBooking.category === "Cours Individuels" ? selectedLevel : selectedSlotForBooking.level}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -1691,7 +1692,7 @@ export default function MemberPlanningView() {
                 </div>
               )}
 
-              {slotForCancel.category === "Cours privés" && (
+              {slotForCancel.category === "Cours Individuels" && (
                 <div className="p-3.5 bg-[#0b1b33] border border-[#00d8ff]/30 rounded-xl text-xs space-y-1">
                   <div className="font-bold uppercase text-[#00d8ff] flex items-center gap-1.5">
                     <CheckCircle2 size={14} className="text-[#00d8ff]" />
@@ -1703,7 +1704,7 @@ export default function MemberPlanningView() {
                 </div>
               )}
 
-              {slotForCancel.category === "Small Group" && (
+              {slotForCancel.category === "Cours Adultes" && (
                 <div className="p-3.5 bg-[#0b1b33] border border-[#00d8ff]/30 rounded-xl text-xs space-y-1">
                   <div className="font-bold uppercase text-[#00d8ff] flex items-center gap-1.5">
                     <CheckCircle2 size={14} className="text-[#00d8ff]" />
