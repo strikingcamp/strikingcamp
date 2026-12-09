@@ -497,6 +497,39 @@ export default function MemberHomeView({
           </div>
         )}
       </section>
+
+      {/* ━━━━━━━━━━━━━━━━━━━━
+          SECTION : MES ÉVÉNEMENTS & STAGES (ACCÈS PHASE 3)
+          ━━━━━━━━━━━━━━━━━━━━ */}
+      <section className="bg-gradient-to-r from-[#0c1628] to-[#0c1322] border border-brand-white/10 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
+        <div className="space-y-1">
+          <p className="text-[10px] font-heading font-black uppercase tracking-widest text-brand-blue">
+            Stages &amp; Masterclasses
+          </p>
+          <h2 className="text-base font-heading font-bold uppercase tracking-wider text-brand-white">
+            Mes inscriptions aux événements
+          </h2>
+          <p className="text-xs text-brand-white/60 max-w-md">
+            Consultez vos dossiers d&apos;inscription aux stages et événements du club, ou réservez
+            votre place sur les prochaines éditions.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+          <Link
+            href="/membre/evenements"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-blue hover:bg-brand-white text-brand-black font-heading font-black text-xs uppercase tracking-wider transition-colors shadow-md shadow-brand-blue/20"
+          >
+            Mes événements <ArrowRight size={13} />
+          </Link>
+          <Link
+            href="/evenements"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-brand-white/5 hover:bg-brand-white/10 text-brand-white/80 font-heading font-bold text-xs uppercase tracking-wider border border-brand-white/10 transition-colors"
+          >
+            Voir les stages
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }

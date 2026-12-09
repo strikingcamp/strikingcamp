@@ -535,12 +535,12 @@ export async function getAdminDashboardData(
         featuredEvents = dbEvents.map(mapDbEventToClubEvent);
       } else {
         featuredEvents = clubEvents
-          .filter((e) => e.status === "published" || e.status === "confirmed")
+          .filter((e) => e.status === "published")
           .slice(0, 3);
       }
     } catch {
       featuredEvents = clubEvents
-        .filter((e) => e.status === "published" || e.status === "confirmed")
+        .filter((e) => e.status === "published")
         .slice(0, 3);
     }
 

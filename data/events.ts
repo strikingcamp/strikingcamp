@@ -1,6 +1,8 @@
+import type { EventRegistrationSettings } from "@/lib/supabase/event-registration-settings";
+
 export type EventCategory = "stage" | "camp" | "special" | "passe";
 
-export type EventStatus = "draft" | "confirmed" | "published" | "archived";
+export type EventStatus = "draft" | "published" | "completed" | "cancelled";
 
 export interface ClubEvent {
   id: string;
@@ -23,6 +25,8 @@ export interface ClubEvent {
   registrationUrl?: string;
   imageUrl?: string;
   recap?: string;
+  registrationSettings?: EventRegistrationSettings | null;
+  confirmedRegistrationsCount?: number;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -120,7 +124,7 @@ export const clubEvents: ClubEvent[] = [
     slug: "stage-hiver-2026",
     category: "passe",
     categoryLabel: "Événement Passé",
-    status: "archived",
+    status: "completed",
     isFeatured: false,
     date: "Février 2026",
     time: "Terminé",

@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
 import EventsSection from "@/components/sections/EventsSection";
 import { getPublicEvents } from "@/lib/supabase/events";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
+import {
+  fetchPublicEventsAvailability,
+  type PublicEventMemberPrefill,
+} from "@/lib/supabase/event-registrations-public";
 
-// Revalidation périodique ISR (1 heure) + immédiate à la demande via revalidatePath
-export const revalidate = 3600;
+// Rendu dynamique pour disposer des disponibilités temps réel (`get_public_events_availability`)
+// et détecter la session membre éventuelle (pré-remplissage sans exposition de données privées)
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Événements, Stages & Masterclasses de Boxe à Marseille (13010)",
@@ -41,11 +46,73 @@ export const metadata: Metadata = {
 
 export default async function EvenementsPage() {
   const supabase = await createClient();
-  const events = await getPublicEvents(supabase);
+  const [events, userRes] = await Promise.all([
+    getPublicEvents(supabase),
+    supabase.auth.getUser(),
+  ]);
+
+  let adminDb = null;
+  try {
+    adminDb = createAdminClient();
+  } catch {
+    adminDb = null;
+  }
+
+  const availabilityByEventId = await fetchPublicEventsAvailability(
+    supabase,
+    events.map((e) => e.id),
+    adminDb
+  );
+
+  const user = userRes.data?.user ?? null;
+  let memberPrefill: PublicEventMemberPrefill = {
+    isAuthenticated: false,
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+  };
+
+  if (user) {
+    const meta = user.user_metadata || {};
+    let firstName = String(meta.first_name || "").trim();
+    let lastName = String(meta.last_name || "").trim();
+    let phone = String(meta.phone || "").trim();
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("first_name, last_name, phone")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profile) {
+      const p = profile as {
+        first_name?: string | null;
+        last_name?: string | null;
+        phone?: string | null;
+      };
+      if (p.first_name) firstName = p.first_name.trim();
+      if (p.last_name) lastName = p.last_name.trim();
+      if (p.phone) phone = p.phone.trim();
+    }
+
+    memberPrefill = {
+      isAuthenticated: true,
+      userId: user.id,
+      firstName,
+      lastName,
+      email: (user.email || "").trim(),
+      phone,
+    };
+  }
 
   return (
     <div className="pt-24 pb-16 bg-transparent min-h-screen">
-      <EventsSection initialEvents={events} />
+      <EventsSection
+        initialEvents={events}
+        initialAvailability={availabilityByEventId}
+        memberPrefill={memberPrefill}
+      />
     </div>
   );
 }

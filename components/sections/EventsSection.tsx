@@ -10,10 +10,20 @@ import {
   CheckCircle2,
   ArrowRight,
   History,
+  AlertTriangle,
+  Lock,
+  ShieldCheck,
 } from "lucide-react";
 import Link from "next/link";
 import { clubEvents, type EventCategory, type ClubEvent } from "@/data/events";
 import { cn } from "@/lib/utils";
+import { formatCentsToEuros } from "@/lib/supabase/event-registrations-admin";
+import type {
+  PublicEventAvailability,
+  PublicEventMemberPrefill,
+} from "@/lib/supabase/event-registrations-public";
+import { refreshPublicEventsAvailabilityAction } from "@/app/evenements/actions";
+import EventRegistrationModal from "@/components/events/EventRegistrationModal";
 
 type FilterTab = "all" | "featured" | "stage" | "camp" | "special" | "passe";
 
@@ -27,13 +37,108 @@ const filterTabs: { id: FilterTab; label: string }[] = [
 
 interface EventsSectionProps {
   initialEvents?: ClubEvent[];
+  initialAvailability?: Record<string, PublicEventAvailability>;
+  memberPrefill?: PublicEventMemberPrefill;
 }
 
-export default function EventsSection({ initialEvents }: EventsSectionProps) {
+const DEFAULT_PREFILL: PublicEventMemberPrefill = {
+  isAuthenticated: false,
+  firstName: "",
+  lastName: "",
+  email: "",
+  phone: "",
+};
+
+function getAvailabilityBadge(avail?: PublicEventAvailability | null) {
+  if (!avail) return null;
+  switch (avail.availabilityStatus) {
+    case "available":
+      return {
+        label: "Disponible",
+        className: "bg-[#22c55e]/15 text-[#4ade80] border-[#22c55e]/35",
+      };
+    case "last_spots":
+      return {
+        label: "Dernières places",
+        className: "bg-amber-500/15 text-amber-300 border-amber-500/35",
+      };
+    case "full":
+      return {
+        label: "Complet",
+        className: "bg-red-500/15 text-red-300 border-red-500/35",
+      };
+    default:
+      return {
+        label: "Inscriptions fermées",
+        className: "bg-brand-white/10 text-brand-white/60 border-brand-white/15",
+      };
+  }
+}
+
+function formatServerPriceLabel(
+  event: ClubEvent,
+  avail?: PublicEventAvailability | null
+): string {
+  if (!avail || avail.memberPriceCents === null) {
+    return event.price;
+  }
+  const m =
+    avail.memberPriceCents === 0
+      ? "Gratuit"
+      : formatCentsToEuros(avail.memberPriceCents);
+  if (!avail.allowExternalRegistration) {
+    return `${m} (Membres)`;
+  }
+  if (avail.externalPriceCents === null) {
+    return `${m} (Membres)`;
+  }
+  const e =
+    avail.externalPriceCents === 0
+      ? "Gratuit"
+      : formatCentsToEuros(avail.externalPriceCents);
+  if (avail.memberPriceCents === avail.externalPriceCents) {
+    return m;
+  }
+  return `${m} (Membres) / ${e} (Externes)`;
+}
+
+function formatParisDeadline(iso?: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Europe/Paris",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(d);
+}
+
+export default function EventsSection({
+  initialEvents,
+  initialAvailability = {},
+  memberPrefill = DEFAULT_PREFILL,
+}: EventsSectionProps) {
   const events = initialEvents && initialEvents.length > 0 ? initialEvents : clubEvents;
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
+  const [availabilityMap, setAvailabilityMap] =
+    useState<Record<string, PublicEventAvailability>>(initialAvailability);
+  const [registeringEvent, setRegisteringEvent] = useState<ClubEvent | null>(null);
+
+  const handleRefreshAvailability = async () => {
+    const res = await refreshPublicEventsAvailabilityAction(events.map((e) => e.id));
+    if (res.success && res.data) {
+      setAvailabilityMap(res.data);
+    }
+  };
 
   const featuredEvent = events.find((e) => e.isFeatured) || events[0];
+  const featuredAvail = featuredEvent ? availabilityMap[featuredEvent.id] : undefined;
+  const featuredBadge = getAvailabilityBadge(featuredAvail);
+  const featuredDeadline = formatParisDeadline(featuredAvail?.registrationDeadline);
 
   const filteredEvents = events.filter((event) => {
     if (activeTab === "all") return true;
@@ -68,6 +173,23 @@ export default function EventsSection({ initialEvents }: EventsSectionProps) {
         <p className="mt-4 text-brand-white/70 text-sm sm:text-base leading-relaxed">
           Découvrez nos prochains stages techniques de boxe anglaise, kickboxing, muay thaï et immersions au Striking Camp.
         </p>
+        <div className="mt-5 flex items-center justify-center gap-3 flex-wrap">
+          {memberPrefill.isAuthenticated ? (
+            <Link
+              href="/membre/evenements"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-blue/15 hover:bg-brand-blue/25 text-brand-blue text-xs font-heading font-bold uppercase tracking-wider border border-brand-blue/35 transition-colors"
+            >
+              <ShieldCheck size={14} /> Mes inscriptions événements
+            </Link>
+          ) : (
+            <Link
+              href="/evenements/suivi"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-white/5 hover:bg-brand-white/10 text-brand-white/80 text-xs font-semibold border border-brand-white/15 transition-colors"
+            >
+              <ShieldCheck size={13} className="text-brand-blue" /> Suivre mon dossier
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* ━━━━━━━━━━━━━━━━━━━━
@@ -88,12 +210,27 @@ export default function EventsSection({ initialEvents }: EventsSectionProps) {
                   <span className={cn("px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase border", getCategoryBadge(featuredEvent.category))}>
                     {featuredEvent.categoryLabel}
                   </span>
-                  {featuredEvent.spots && (
+                  {featuredBadge ? (
+                    <span className={cn("px-2.5 py-0.5 rounded-full text-xs font-bold uppercase border", featuredBadge.className)}>
+                      {featuredBadge.label}
+                    </span>
+                  ) : featuredEvent.spots ? (
                     <span className="text-xs text-[#22c55e] font-bold">
                       • {featuredEvent.spots}
                     </span>
-                  )}
+                  ) : null}
                 </div>
+
+                {featuredEvent.imageUrl && (
+                  <div className="rounded-xl overflow-hidden border border-brand-white/10 max-h-60">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={featuredEvent.imageUrl}
+                      alt={featuredEvent.title}
+                      className="w-full h-56 object-cover"
+                    />
+                  </div>
+                )}
 
                 <h2 className="text-2xl sm:text-3xl md:text-4xl font-heading font-bold uppercase tracking-wider text-brand-white">
                   {featuredEvent.title}
@@ -143,19 +280,48 @@ export default function EventsSection({ initialEvents }: EventsSectionProps) {
               <div className="bg-[#070c16]/80 border border-brand-white/10 rounded-xl p-6 text-center space-y-4">
                 <div>
                   <p className="text-xs uppercase tracking-wider text-brand-white/50">Tarif de participation</p>
-                  <p className="text-2xl sm:text-3xl font-heading font-bold text-brand-blue mt-1">
-                    {featuredEvent.price}
+                  <p className="text-xl sm:text-2xl font-heading font-bold text-brand-blue mt-1">
+                    {formatServerPriceLabel(featuredEvent, featuredAvail)}
                   </p>
+                  {featuredAvail && !featuredAvail.allowExternalRegistration && featuredAvail.registrationOpen && (
+                    <p className="text-[11px] text-amber-300 mt-1">
+                      Réservé aux membres du club
+                    </p>
+                  )}
+                  {featuredDeadline && featuredAvail?.registrationOpen && (
+                    <p className="text-[11px] text-brand-white/55 mt-1">
+                      Clôture des inscriptions : {featuredDeadline}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
-                  <Link
-                    href={featuredEvent.registrationUrl || "/connexion"}
-                    className="w-full py-3.5 px-6 bg-brand-blue hover:bg-brand-white text-brand-black font-heading font-bold text-sm uppercase tracking-wider rounded-sm transition-all flex items-center justify-center gap-2 shadow-lg shadow-brand-blue/30"
-                  >
-                    RÉSERVER MA PLACE
-                    <ArrowRight size={16} />
-                  </Link>
+                  {featuredAvail?.registrationOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => setRegisteringEvent(featuredEvent)}
+                      className="w-full py-3.5 px-6 bg-brand-blue hover:bg-brand-white text-brand-black font-heading font-bold text-sm uppercase tracking-wider rounded-sm transition-all flex items-center justify-center gap-2 shadow-lg shadow-brand-blue/30 cursor-pointer"
+                    >
+                      RÉSERVER MA PLACE
+                      <ArrowRight size={16} />
+                    </button>
+                  ) : featuredAvail?.isFull ? (
+                    <div className="w-full py-3 px-4 bg-red-500/15 text-red-300 font-heading font-bold text-xs uppercase tracking-wider rounded-sm border border-red-500/30 flex items-center justify-center gap-2">
+                      <AlertTriangle size={14} /> Événement complet
+                    </div>
+                  ) : featuredAvail ? (
+                    <div className="w-full py-3 px-4 bg-brand-white/5 text-brand-white/55 font-heading font-bold text-xs uppercase tracking-wider rounded-sm border border-brand-white/10 flex items-center justify-center gap-2">
+                      <Lock size={14} /> Inscriptions fermées
+                    </div>
+                  ) : (
+                    <Link
+                      href={featuredEvent.registrationUrl || "/connexion"}
+                      className="w-full py-3.5 px-6 bg-brand-blue hover:bg-brand-white text-brand-black font-heading font-bold text-sm uppercase tracking-wider rounded-sm transition-all flex items-center justify-center gap-2 shadow-lg shadow-brand-blue/30"
+                    >
+                      RÉSERVER MA PLACE
+                      <ArrowRight size={16} />
+                    </Link>
+                  )}
                   <Link
                     href="/contact"
                     className="block w-full py-2.5 px-4 bg-brand-white/5 hover:bg-brand-white/10 text-brand-white/80 text-xs font-semibold uppercase tracking-wider rounded-sm transition-colors"
@@ -165,7 +331,9 @@ export default function EventsSection({ initialEvents }: EventsSectionProps) {
                 </div>
 
                 <p className="text-[11px] text-brand-white/40">
-                  Réservation recommandée • Places limitées pour garantir la qualité pédagogique.
+                  {featuredAvail?.registrationOpen
+                    ? "Règlement en espèces sur place • Confirmation par e-mail."
+                    : "Réservation recommandée • Places limitées pour garantir la qualité pédagogique."}
                 </p>
               </div>
             </div>
@@ -208,7 +376,10 @@ export default function EventsSection({ initialEvents }: EventsSectionProps) {
           className="grid grid-cols-1 md:grid-cols-2 gap-6"
         >
           {filteredEvents.map((event) => {
-            const isPast = event.category === "passe";
+            const isPast = event.category === "passe" || event.status === "completed";
+            const avail = availabilityMap[event.id];
+            const availBadge = isPast ? null : getAvailabilityBadge(avail);
+            const cardPrice = formatServerPriceLabel(event, avail);
 
             return (
               <div
@@ -221,16 +392,34 @@ export default function EventsSection({ initialEvents }: EventsSectionProps) {
                 )}
               >
                 <div className="space-y-4">
+                  {event.imageUrl && (
+                    <div className="rounded-xl overflow-hidden border border-brand-white/10 -mx-1">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={event.imageUrl}
+                        alt={event.title}
+                        className="w-full h-44 object-cover"
+                      />
+                    </div>
+                  )}
+
                   {/* Badge & Price */}
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={cn("px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase border", getCategoryBadge(event.category))}>
-                      {event.categoryLabel}
-                    </span>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={cn("px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase border", getCategoryBadge(event.category))}>
+                        {event.categoryLabel}
+                      </span>
+                      {availBadge && (
+                        <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border", availBadge.className)}>
+                          {availBadge.label}
+                        </span>
+                      )}
+                    </div>
                     <span className={cn(
                       "text-xs font-bold uppercase",
                       isPast ? "text-brand-white/40" : "text-brand-blue"
                     )}>
-                      {event.price}
+                      {cardPrice}
                     </span>
                   </div>
 
@@ -269,19 +458,49 @@ export default function EventsSection({ initialEvents }: EventsSectionProps) {
                       Édition terminée
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between gap-3">
-                      {event.spots && (
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                      {avail ? (
+                        <span className="text-[11px] text-brand-white/60">
+                          {avail.registrationOpen
+                            ? avail.allowExternalRegistration
+                              ? "Membres & externes • Espèces sur place"
+                              : "Réservé aux membres • Espèces sur place"
+                            : avail.isFull
+                              ? "Capacité maximale atteinte"
+                              : "Inscriptions actuellement fermées"}
+                        </span>
+                      ) : event.spots ? (
                         <span className="text-xs text-[#22c55e] font-semibold">
                           {event.spots}
                         </span>
+                      ) : null}
+
+                      {avail?.registrationOpen ? (
+                        <button
+                          type="button"
+                          onClick={() => setRegisteringEvent(event)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-blue hover:bg-brand-white text-brand-black font-heading font-bold text-xs uppercase tracking-wider rounded-sm transition-colors ml-auto shadow-md shadow-brand-blue/10 cursor-pointer"
+                        >
+                          S&apos;INSCRIRE
+                          <ArrowRight size={13} />
+                        </button>
+                      ) : avail?.isFull ? (
+                        <span className="inline-flex items-center gap-1 px-3 py-1.5 bg-red-500/15 text-red-300 font-heading font-bold text-[11px] uppercase tracking-wider rounded-sm border border-red-500/30 ml-auto">
+                          Complet
+                        </span>
+                      ) : avail ? (
+                        <span className="inline-flex items-center gap-1 px-3 py-1.5 bg-brand-white/5 text-brand-white/50 font-heading font-bold text-[11px] uppercase tracking-wider rounded-sm border border-brand-white/10 ml-auto">
+                          Fermé
+                        </span>
+                      ) : (
+                        <Link
+                          href={event.registrationUrl || "/connexion"}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-blue hover:bg-brand-white text-brand-black font-heading font-bold text-xs uppercase tracking-wider rounded-sm transition-colors ml-auto shadow-md shadow-brand-blue/10"
+                        >
+                          S&apos;INSCRIRE
+                          <ArrowRight size={13} />
+                        </Link>
                       )}
-                      <Link
-                        href={event.registrationUrl || "/connexion"}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-blue hover:bg-brand-white text-brand-black font-heading font-bold text-xs uppercase tracking-wider rounded-sm transition-colors ml-auto shadow-md shadow-brand-blue/10"
-                      >
-                        S'INSCRIRE
-                        <ArrowRight size={13} />
-                      </Link>
                     </div>
                   )}
                 </div>
@@ -308,6 +527,18 @@ export default function EventsSection({ initialEvents }: EventsSectionProps) {
           </Link>
         </div>
       </div>
+
+      {/* Modale publique d'inscription en ligne (Phase 3) */}
+      {registeringEvent && availabilityMap[registeringEvent.id] && (
+        <EventRegistrationModal
+          key={registeringEvent.id}
+          event={registeringEvent}
+          availability={availabilityMap[registeringEvent.id]}
+          memberPrefill={memberPrefill}
+          onClose={() => setRegisteringEvent(null)}
+          onRegistrationCompleted={handleRefreshAvailability}
+        />
+      )}
 
     </section>
   );

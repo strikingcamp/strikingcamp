@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bell } from "lucide-react";
+import { Bell, Calendar } from "lucide-react";
 
 import { useMember } from "@/components/membre/MemberContext";
 
@@ -32,6 +32,18 @@ export default function MemberHeader({ firstName, lastName, role = "Membre" }: M
 
         {/* Quick Nav Right */}
         <div className="flex items-center gap-2 sm:gap-3">
+          <Link
+            href="/membre/evenements"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 h-9 rounded-full bg-brand-white/5 hover:bg-brand-white/10 border border-brand-white/10 text-brand-white/75 hover:text-brand-blue transition-colors"
+            aria-label="Mes événements"
+            title="Mes inscriptions aux événements"
+          >
+            <Calendar size={15} />
+            <span className="text-xs font-heading font-bold uppercase tracking-wider hidden sm:inline-block">
+              Événements
+            </span>
+          </Link>
+
           <Link
             href="/membre/alertes"
             className="w-9 h-9 rounded-full bg-brand-white/5 hover:bg-brand-white/10 border border-brand-white/10 flex items-center justify-center text-brand-white/70 hover:text-brand-white transition-colors relative"
