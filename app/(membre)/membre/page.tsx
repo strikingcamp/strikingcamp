@@ -2,6 +2,8 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import MemberHomeView from "@/components/membre/MemberHomeView";
+import { MemberKidBoxingSummaryCard } from "@/components/membre/MemberKidBoxingBanner";
+import { getMemberKidBoxingOverview } from "@/lib/kid-boxing/member";
 
 export const metadata: Metadata = {
   title: "Accueil Membre — Striking Camp",
@@ -31,12 +33,17 @@ export default async function MembrePage() {
   const email = user.email || "";
   const role = meta.role || "Membre";
 
+  const kbOverview = await getMemberKidBoxingOverview(user.id, email);
+
   return (
-    <MemberHomeView
-      firstName={firstName}
-      lastName={lastName}
-      email={email}
-      role={role}
-    />
+    <>
+      <MemberHomeView
+        firstName={firstName}
+        lastName={lastName}
+        email={email}
+        role={role}
+      />
+      <MemberKidBoxingSummaryCard registrations={kbOverview.registrations} />
+    </>
   );
 }

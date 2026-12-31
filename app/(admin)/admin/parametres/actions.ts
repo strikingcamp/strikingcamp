@@ -5,6 +5,10 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { assertAdminUser } from "@/lib/supabase/auth-admin";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { getAdminServiceSettingsList, updateAdminServiceStatus, type ServiceSetting } from "@/lib/supabase/services";
+import {
+  computeDynamicCapacitySummary,
+  fetchActiveScheduleTemplates,
+} from "@/lib/supabase/dynamic-schedule";
 import { getAuthRedirectUrl } from "@/lib/auth-helpers";
 
 export interface AdminUserAccountInfo {
@@ -17,8 +21,12 @@ export interface AdminUserAccountInfo {
 }
 
 export interface SystemCapacitiesInfo {
-  smallGroup: number;
-  private: number;
+  smallGroup: number | null;
+  private: number | null;
+  smallGroupLabel: string;
+  privateLabel: string;
+  smallGroupTemplatesCount: number;
+  privateTemplatesCount: number;
 }
 
 export interface PlanningHorizonInfo {
@@ -153,11 +161,32 @@ export async function getAdminSettingsDataServerAction(): Promise<ActionResponse
       console.warn("[getAdminSettingsData] Erreur lecture services :", svcErr);
     }
 
-    // 3. Capacités système (Sources officielles de vérité en lecture seule)
-    const capacities: SystemCapacitiesInfo = {
-      smallGroup: 12,
-      private: 1,
+    // 3. Capacités système calculées dynamiquement depuis `recurring_schedule_templates`
+    let capacities: SystemCapacitiesInfo = {
+      smallGroup: null,
+      private: null,
+      smallGroupLabel: "Non configuré",
+      privateLabel: "Non configuré",
+      smallGroupTemplatesCount: 0,
+      privateTemplatesCount: 0,
     };
+    try {
+      const templatesRes = await fetchActiveScheduleTemplates(adminSupabase, { type: "all" });
+      if (templatesRes.ok) {
+        const sgCap = computeDynamicCapacitySummary(templatesRes.templates, "small_group");
+        const privCap = computeDynamicCapacitySummary(templatesRes.templates, "private");
+        capacities = {
+          smallGroup: sgCap.max,
+          private: privCap.max,
+          smallGroupLabel: sgCap.displayLabel,
+          privateLabel: privCap.displayLabel,
+          smallGroupTemplatesCount: sgCap.templateCount,
+          privateTemplatesCount: privCap.templateCount,
+        };
+      }
+    } catch (capErr) {
+      console.warn("[getAdminSettingsData] Erreur calcul capacités dynamiques :", capErr);
+    }
 
     // 4. Statistiques et horizon du planning
     let totalActiveSessions = 0;
@@ -356,7 +385,10 @@ export async function triggerScheduleSyncServerAction(): Promise<ActionResponse<
 
     // Revalidation des routes dépendantes du planning
     revalidatePath("/planning");
+    revalidatePath("/kid-boxing");
+    revalidatePath("/disciplines/kid-boxing");
     revalidatePath("/admin/planning");
+    revalidatePath("/admin/kid-boxing");
     revalidatePath("/admin/parametres");
     revalidatePath("/admin/cours-prives");
     revalidatePath("/membre/planning");
@@ -388,8 +420,11 @@ export async function revalidateApplicationCacheServerAction(): Promise<ActionRe
       "/",
       "/planning",
       "/tarifs",
+      "/kid-boxing",
+      "/disciplines/kid-boxing",
       "/admin",
       "/admin/planning",
+      "/admin/kid-boxing",
       "/admin/services",
       "/admin/parametres",
       "/membre/planning",

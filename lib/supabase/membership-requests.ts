@@ -43,14 +43,18 @@ export interface MembershipPlanOption {
   code?: string | null;
   type: "private" | "small_group" | string;
   tier?: string | null;
-  commitment?: "monthly" | "annual" | string | null;
+  commitment?: "monthly" | "annual" | "once" | string | null;
   price_cents: number;
   private_sessions_per_period?: number | null;
   allows_private: boolean;
   allows_small_group: boolean;
   allows_collective?: boolean;
   is_active: boolean;
+  is_digital_plan?: boolean;
   display_order?: number | null;
+  description?: string | null;
+  features?: string[];
+  badge_text?: string | null;
 }
 
 export interface SubmitMembershipRequestPayload {
@@ -219,17 +223,30 @@ export async function getAvailablePlansForMembership(
         allows_small_group,
         allows_collective,
         is_active,
-        display_order
+        is_digital_plan,
+        display_order,
+        description,
+        features,
+        badge_text
       `)
       .eq("is_active", true)
-      .order("display_order", { ascending: true });
+      .order("display_order", { ascending: true })
+      .order("name", { ascending: true });
 
     if (error) {
       console.error("[getAvailablePlansForMembership] Erreur :", error);
       return [];
     }
 
-    return (data || []) as MembershipPlanOption[];
+    return (data || []).map((row) => ({
+      ...(row as MembershipPlanOption),
+      features: Array.isArray(row.features)
+        ? row.features
+            .filter((item): item is string => typeof item === "string")
+            .map((item) => item.trim())
+            .filter((item) => item.length > 0)
+        : [],
+    }));
   } catch (err) {
     console.error("[getAvailablePlansForMembership] Exception :", err);
     return [];

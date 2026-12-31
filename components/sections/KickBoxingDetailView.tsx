@@ -5,7 +5,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowRight, ChevronRight, Calendar } from "lucide-react";
-import { DisciplineDetail, publicDisciplineList } from "@/data/disciplines";
+import {
+  DisciplineDetail,
+  mainDisciplinesList,
+  specificProgramsList,
+} from "@/data/disciplines";
 import TrialBookingModal from "@/components/modals/TrialBookingModal";
 import { trackDisciplineView, trackBookingClick } from "@/lib/analytics";
 import { getTrialPriceFormatted } from "@/lib/trial-pricing";
@@ -106,8 +110,11 @@ export default function KickBoxingDetailView({ discipline }: KickBoxingDetailVie
     trackDisciplineView("kick-boxing");
   }, []);
 
-  // Autres disciplines pour la navigation en fin de page (maillage interne)
-  const otherDisciplines = publicDisciplineList.filter((d) => d.slug !== "kick-boxing");
+  // Autre discipline principale + programmes spécifiques associés au Kick Boxing
+  const otherDisciplines = [
+    ...mainDisciplinesList,
+    ...specificProgramsList,
+  ].filter((d) => d.slug !== "kick-boxing");
 
   return (
     <div className="min-h-screen bg-transparent text-brand-white font-sans">
@@ -202,7 +209,7 @@ export default function KickBoxingDetailView({ discipline }: KickBoxingDetailVie
             className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 mt-6 sm:mt-8"
           >
             <span className="px-3.5 py-1.5 rounded-lg bg-[#0c1322]/80 border border-brand-white/10 text-brand-white/80 text-xs font-heading font-medium tracking-wide shadow-sm">
-              Groupe réduit
+              Cours collectifs &amp; Coaching individuel
             </span>
             <span className="px-3.5 py-1.5 rounded-lg bg-[#0c1322]/80 border border-brand-white/10 text-brand-white/80 text-xs font-heading font-medium tracking-wide shadow-sm">
               Coach Mahfoud Mohamed
@@ -449,7 +456,7 @@ export default function KickBoxingDetailView({ discipline }: KickBoxingDetailVie
           </div>
 
           <h2 className="font-heading text-3xl sm:text-4xl md:text-5xl font-black text-brand-white uppercase tracking-tight">
-            DÉVELOPPEZ <span className="text-brand-blue">VOTRE STRIKING.</span>
+            DÉVELOPPEZ <span className="text-brand-blue">VOTRE KICK BOXING.</span>
           </h2>
 
           <p className="text-brand-white/70 font-light text-sm sm:text-base leading-relaxed max-w-xl mx-auto">
@@ -457,7 +464,7 @@ export default function KickBoxingDetailView({ discipline }: KickBoxingDetailVie
           </p>
 
           <p className="text-xs text-brand-white/50 max-w-md mx-auto">
-            Club situé au 268 avenue de la Capelette (13010 Marseille). Séances en groupe réduit avec le coach Mahfoud.
+            Club situé au 268 avenue de la Capelette (13010 Marseille). Cours collectifs Adultes, Enfants (Kid Boxing) et Femmes (Lady Striking).
           </p>
 
           <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
@@ -482,18 +489,18 @@ export default function KickBoxingDetailView({ discipline }: KickBoxingDetailVie
         </div>
       </section>
 
-      {/* 7. NAVIGATION VERS LES AUTRES DISCIPLINES (MAILLAGE INTERNE SEO) */}
+      {/* 7. NAVIGATION VERS LES AUTRES DISCIPLINES & PROGRAMMES */}
       <section className="py-12 sm:py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-brand-white/10">
         <div className="text-center max-w-2xl mx-auto mb-10">
           <h2 className="font-heading text-2xl sm:text-3xl font-black text-brand-white uppercase tracking-wider">
-            DÉCOUVRIR NOS <span className="text-brand-blue">AUTRES DISCIPLINES</span>
+            AUTRES DISCIPLINES &amp; <span className="text-brand-blue">PROGRAMMES</span>
           </h2>
           <p className="mt-2 text-xs sm:text-sm text-brand-white/60 font-light">
-            Développez une pratique martiale complète au Striking Camp Marseille.
+            Découvrez la Boxe Thaï, la Boxe Anglaise ainsi que nos programmes Kid Boxing et Lady Striking.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           {otherDisciplines.map((item) => (
             <Link
               key={item.slug}

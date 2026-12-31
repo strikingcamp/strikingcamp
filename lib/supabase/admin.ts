@@ -87,19 +87,58 @@ export interface AdminSessionFormData {
   is_active?: boolean;
 }
 
+export const ALLOWED_PRIVATE_SESSIONS_PER_PERIOD = [8, 12] as const;
+
+export const PROTECTED_CREDIT_PACK_CODES = [
+  "pack_10_small_group",
+  "decouverte_1",
+  "decouverte_3",
+] as const;
+
+const PROTECTED_CREDIT_PACK_CODE_SET = new Set<string>(PROTECTED_CREDIT_PACK_CODES);
+
+export function isCreditPackPlan(plan: {
+  code?: string | null;
+  tier?: string | null;
+  commitment?: string | null;
+}): boolean {
+  const normalizedCode = (plan.code || "").trim().toLowerCase();
+  const normalizedTier = (plan.tier || "").trim().toLowerCase();
+  const normalizedCommitment = (plan.commitment || "").trim().toLowerCase();
+
+  return (
+    normalizedTier === "credit_pack" ||
+    normalizedCommitment === "once" ||
+    PROTECTED_CREDIT_PACK_CODE_SET.has(normalizedCode)
+  );
+}
+
+export function normalizePlanFeatures(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
 export interface AdminPlanItem {
   id: string;
   name: string;
   code?: string | null;
   type: string;
-  commitment?: "monthly" | "annual" | string | null;
+  tier?: string | null;
+  commitment?: "monthly" | "annual" | "once" | string | null;
   price_cents: number;
   private_sessions_per_period?: number | null;
   allows_private?: boolean | null;
   allows_small_group?: boolean | null;
   allows_collective?: boolean | null;
   is_active: boolean;
+  is_digital_plan?: boolean;
   display_order?: number | null;
+  description?: string | null;
+  features?: string[];
+  badge_text?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -107,9 +146,13 @@ export interface AdminPlanItem {
 export interface UpdatePlanPayload {
   name?: string;
   price_cents?: number;
-  commitment?: "monthly" | "annual";
+  commitment?: "monthly" | "annual" | "once" | null;
   private_sessions_per_period?: number | null;
   is_active?: boolean;
+  description?: string | null;
+  features?: string[];
+  badge_text?: string | null;
+  display_order?: number;
 }
 
 export interface AdminMemberOption {
@@ -930,10 +973,10 @@ export async function getAdminWeeklyReservationsData(
   saturdayStr: string
 ): Promise<AdminWeeklyReservationsData> {
   try {
-    // Calcul précis des dates du Lundi au Samedi (index 0 à 5)
+    // Calcul précis des dates du Lundi au Dimanche (index 0 à 6)
     const mondayParts = mondayStr.split("-").map(Number);
     const dayDateStrings: string[] = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       const d = new Date(Date.UTC(mondayParts[0], mondayParts[1] - 1, mondayParts[2] + i, 12, 0, 0));
       const yyyy = d.getUTCFullYear();
       const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
@@ -944,7 +987,7 @@ export async function getAdminWeeklyReservationsData(
     // 1. Récupération des templates récurrents officiels Small Group (SOURCE DE VÉRITÉ)
     const { data: rawTemplates, error: tmplErr } = await supabase
       .from("recurring_schedule_templates")
-      .select("id, day_of_week, start_time, end_time, type, discipline, level, max_capacity, is_active")
+      .select("id, day_of_week, start_time, end_time, type, discipline, level, max_capacity, is_active, category, target_age_group")
       .eq("is_active", true)
       .eq("type", "small_group")
       .order("day_of_week", { ascending: true })
@@ -1946,7 +1989,9 @@ export async function getAdminPlansData(
   try {
     const { data, error } = await supabase
       .from("plans")
-      .select("id, name, code, type, commitment, price_cents, private_sessions_per_period, is_active, display_order, created_at, updated_at")
+      .select(
+        "id, name, code, type, tier, commitment, price_cents, private_sessions_per_period, allows_private, allows_small_group, allows_collective, is_active, is_digital_plan, display_order, description, features, badge_text, created_at, updated_at"
+      )
       .order("display_order", { ascending: true })
       .order("name", { ascending: true });
 
@@ -1960,19 +2005,49 @@ export async function getAdminPlansData(
       return [];
     }
 
-    return (data || []).map((p: Record<string, unknown>) => ({
-      id: (p.id as string) || "",
-      name: (p.name as string) || "Formule",
-      code: (p.code as string) || null,
-      type: (((p.type as string) || "small_group") as string).toLowerCase(),
-      commitment: (p.commitment as "monthly" | "annual" | null) || "monthly",
-      price_cents: typeof p.price_cents === "number" ? p.price_cents : 0,
-      private_sessions_per_period: typeof p.private_sessions_per_period === "number" ? p.private_sessions_per_period : null,
-      is_active: p.is_active !== false,
-      display_order: typeof p.display_order === "number" ? p.display_order : 0,
-      created_at: (p.created_at as string) || undefined,
-      updated_at: (p.updated_at as string) || undefined,
-    }));
+    return (data || []).map((p: Record<string, unknown>) => {
+      const code = typeof p.code === "string" ? p.code : null;
+      const tier = typeof p.tier === "string" ? p.tier : null;
+      const rawCommitment =
+        typeof p.commitment === "string" && p.commitment.trim() !== ""
+          ? p.commitment.trim().toLowerCase()
+          : null;
+      const isPack = isCreditPackPlan({ code, tier, commitment: rawCommitment });
+      const commitment = isPack ? rawCommitment : rawCommitment || "monthly";
+
+      return {
+        id: (p.id as string) || "",
+        name: (p.name as string) || "Formule",
+        code,
+        type: (((p.type as string) || "small_group") as string).toLowerCase(),
+        tier,
+        commitment,
+        price_cents: typeof p.price_cents === "number" ? p.price_cents : 0,
+        private_sessions_per_period:
+          typeof p.private_sessions_per_period === "number"
+            ? p.private_sessions_per_period
+            : null,
+        allows_private: typeof p.allows_private === "boolean" ? p.allows_private : null,
+        allows_small_group:
+          typeof p.allows_small_group === "boolean" ? p.allows_small_group : null,
+        allows_collective:
+          typeof p.allows_collective === "boolean" ? p.allows_collective : null,
+        is_active: p.is_active !== false,
+        is_digital_plan: p.is_digital_plan === true,
+        display_order: typeof p.display_order === "number" ? p.display_order : 0,
+        description:
+          typeof p.description === "string" && p.description.trim() !== ""
+            ? p.description.trim()
+            : null,
+        features: normalizePlanFeatures(p.features),
+        badge_text:
+          typeof p.badge_text === "string" && p.badge_text.trim() !== ""
+            ? p.badge_text.trim()
+            : null,
+        created_at: (p.created_at as string) || undefined,
+        updated_at: (p.updated_at as string) || undefined,
+      };
+    });
   } catch (err) {
     console.error("Erreur getAdminPlansData :", err);
     return [];
@@ -1988,29 +2063,218 @@ export async function updatePlanAdmin(
   payload: UpdatePlanPayload
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    if (!planId) {
+    if (!planId || typeof planId !== "string" || planId.trim() === "") {
       return { success: false, error: "Identifiant de la formule manquant." };
     }
 
-    if (payload.price_cents !== undefined && payload.price_cents < 0) {
-      return { success: false, error: "Le tarif mensuel ne peut pas être négatif." };
+    const { data: existingPlan, error: fetchError } = await supabase
+      .from("plans")
+      .select("id, code, type, tier, commitment, private_sessions_per_period")
+      .eq("id", planId)
+      .maybeSingle();
+
+    if (fetchError) {
+      console.error("Erreur lecture formule existante :", fetchError);
+      return { success: false, error: fetchError.message };
     }
 
-    if (payload.private_sessions_per_period !== undefined && payload.private_sessions_per_period !== null) {
-      if (payload.private_sessions_per_period !== 8) {
-        return { success: false, error: "Le nombre de séances privées doit être strictement de 8." };
-      }
+    if (!existingPlan) {
+      return { success: false, error: "Formule introuvable." };
     }
+
+    const existingType = String(existingPlan.type || "").toLowerCase();
+    const isCreditPack = isCreditPackPlan({
+      code: typeof existingPlan.code === "string" ? existingPlan.code : null,
+      tier: typeof existingPlan.tier === "string" ? existingPlan.tier : null,
+      commitment: typeof existingPlan.commitment === "string" ? existingPlan.commitment : null,
+    });
 
     const updateData: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
 
-    if (payload.name !== undefined) updateData.name = payload.name.trim();
-    if (payload.price_cents !== undefined) updateData.price_cents = Math.round(payload.price_cents);
-    if (payload.commitment !== undefined) updateData.commitment = payload.commitment;
-    if (payload.private_sessions_per_period !== undefined) updateData.private_sessions_per_period = payload.private_sessions_per_period;
-    if (payload.is_active !== undefined) updateData.is_active = payload.is_active;
+    if (payload.name !== undefined) {
+      if (typeof payload.name !== "string") {
+        return { success: false, error: "Le nom de la formule est invalide." };
+      }
+      const trimmedName = payload.name.trim();
+      if (trimmedName.length < 2) {
+        return {
+          success: false,
+          error: "Le nom de la formule doit contenir au moins 2 caractères.",
+        };
+      }
+      if (trimmedName.length > 120) {
+        return {
+          success: false,
+          error: "Le nom de la formule ne doit pas dépasser 120 caractères.",
+        };
+      }
+      updateData.name = trimmedName;
+    }
+
+    if (payload.price_cents !== undefined) {
+      if (
+        typeof payload.price_cents !== "number" ||
+        !Number.isFinite(payload.price_cents) ||
+        payload.price_cents < 0
+      ) {
+        return {
+          success: false,
+          error: "Le tarif doit être un montant positif ou nul.",
+        };
+      }
+      updateData.price_cents = Math.round(payload.price_cents);
+    }
+
+    if (payload.commitment !== undefined) {
+      if (isCreditPack) {
+        if (payload.commitment !== null) {
+          const normalizedCommitment = String(payload.commitment).trim().toLowerCase();
+          if (normalizedCommitment !== "" && normalizedCommitment !== "once") {
+            return {
+              success: false,
+              error:
+                "Les packs de crédits conservent obligatoirement leur statut d'achat unique et ne peuvent pas passer en engagement mensuel ou annuel.",
+            };
+          }
+        }
+        // IMPORTANT (ENUM public.commitment_type = 'monthly' | 'annual' en Production) :
+        // Ne jamais écrire la colonne `commitment` (ni "once") pour un pack de crédits
+        // afin de préserver exactement la valeur présente en base (NULL en production).
+      } else {
+        const normalizedCommitment = String(payload.commitment || "").trim().toLowerCase();
+        if (normalizedCommitment !== "monthly" && normalizedCommitment !== "annual") {
+          return {
+            success: false,
+            error: "Le type d'engagement doit être « monthly » ou « annual ».",
+          };
+        }
+        updateData.commitment = normalizedCommitment;
+      }
+    }
+
+    if (payload.private_sessions_per_period !== undefined) {
+      if (existingType === "private") {
+        if (
+          typeof payload.private_sessions_per_period !== "number" ||
+          !(ALLOWED_PRIVATE_SESSIONS_PER_PERIOD as readonly number[]).includes(
+            payload.private_sessions_per_period
+          )
+        ) {
+          return {
+            success: false,
+            error: "Le nombre de séances privées autorisé est strictement de 8 ou 12.",
+          };
+        }
+        updateData.private_sessions_per_period = payload.private_sessions_per_period;
+      } else if (payload.private_sessions_per_period !== null) {
+        return {
+          success: false,
+          error:
+            "Le nombre de séances privées ne s'applique qu'aux formules de type « private ».",
+        };
+      } else {
+        updateData.private_sessions_per_period = null;
+      }
+    }
+
+    if (payload.description !== undefined) {
+      if (payload.description === null) {
+        updateData.description = null;
+      } else if (typeof payload.description !== "string") {
+        return { success: false, error: "La description est invalide." };
+      } else {
+        const trimmedDesc = payload.description.trim();
+        if (trimmedDesc.length > 1000) {
+          return {
+            success: false,
+            error: "La description ne doit pas dépasser 1000 caractères.",
+          };
+        }
+        updateData.description = trimmedDesc === "" ? null : trimmedDesc;
+      }
+    }
+
+    if (payload.badge_text !== undefined) {
+      if (payload.badge_text === null) {
+        updateData.badge_text = null;
+      } else if (typeof payload.badge_text !== "string") {
+        return { success: false, error: "Le badge commercial est invalide." };
+      } else {
+        const trimmedBadge = payload.badge_text.trim();
+        if (trimmedBadge.length > 80) {
+          return {
+            success: false,
+            error: "Le badge commercial ne doit pas dépasser 80 caractères.",
+          };
+        }
+        updateData.badge_text = trimmedBadge === "" ? null : trimmedBadge;
+      }
+    }
+
+    if (payload.display_order !== undefined) {
+      if (
+        typeof payload.display_order !== "number" ||
+        !Number.isInteger(payload.display_order) ||
+        payload.display_order < 0 ||
+        payload.display_order > 9999
+      ) {
+        return {
+          success: false,
+          error: "L'ordre d'affichage doit être un nombre entier compris entre 0 et 9999.",
+        };
+      }
+      updateData.display_order = payload.display_order;
+    }
+
+    if (payload.features !== undefined) {
+      if (!Array.isArray(payload.features)) {
+        return {
+          success: false,
+          error: "La liste des avantages doit être un tableau de textes.",
+        };
+      }
+      const sanitizedFeatures: string[] = [];
+      for (const rawItem of payload.features) {
+        if (typeof rawItem !== "string") {
+          return {
+            success: false,
+            error: "Chaque avantage doit être une chaîne de caractères valide.",
+          };
+        }
+        const trimmed = rawItem.trim();
+        if (trimmed.length === 0) continue;
+        if (trimmed.length > 200) {
+          return {
+            success: false,
+            error: "Chaque avantage ne doit pas dépasser 200 caractères.",
+          };
+        }
+        sanitizedFeatures.push(trimmed);
+      }
+      if (sanitizedFeatures.length > 25) {
+        return {
+          success: false,
+          error: "Une formule ne peut pas contenir plus de 25 avantages.",
+        };
+      }
+      updateData.features = sanitizedFeatures;
+    }
+
+    if (payload.is_active !== undefined) {
+      if (typeof payload.is_active !== "boolean") {
+        return { success: false, error: "Le statut actif/inactif est invalide." };
+      }
+      updateData.is_active = payload.is_active;
+    }
+
+    // Protection stricte : les champs techniques ne sont jamais modifiés depuis l'admin formules
+    delete updateData.code;
+    delete updateData.tier;
+    delete updateData.type;
+    delete updateData.stripe_price_id;
+    delete updateData.stripe_product_id;
 
     const { error } = await supabase
       .from("plans")
@@ -2038,8 +2302,12 @@ export async function togglePlanStatusAdmin(
   isActive: boolean
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    if (!planId) {
+    if (!planId || typeof planId !== "string" || planId.trim() === "") {
       return { success: false, error: "Identifiant de la formule manquant." };
+    }
+
+    if (typeof isActive !== "boolean") {
+      return { success: false, error: "Statut de la formule invalide." };
     }
 
     const { error } = await supabase

@@ -7,9 +7,23 @@ import Stripe from "stripe";
  */
 let _stripeInstance: Stripe | null = null;
 
+/**
+ * Indique si la clé secrète Stripe est réellement configurée côté serveur.
+ * Ne jamais simuler un paiement lorsque cette fonction retourne `false`.
+ */
+export function isStripeConfigured(): boolean {
+  const key = process.env.STRIPE_SECRET_KEY?.trim();
+  return Boolean(key && key.startsWith("sk_") && key !== "sk_test_placeholder");
+}
+
 export function getStripe(): Stripe {
   if (!_stripeInstance) {
-    const key = process.env.STRIPE_SECRET_KEY || "sk_test_placeholder";
+    const key = process.env.STRIPE_SECRET_KEY?.trim();
+    if (!key || !key.startsWith("sk_") || key === "sk_test_placeholder") {
+      throw new Error(
+        "STRIPE_NOT_CONFIGURED: La variable serveur STRIPE_SECRET_KEY est absente ou invalide."
+      );
+    }
     _stripeInstance = new Stripe(key, {
       apiVersion: "2025-02-24.acacia" as Stripe.LatestApiVersion,
       appInfo: {
@@ -24,7 +38,7 @@ export function getStripe(): Stripe {
 export const stripe = new Proxy({} as Stripe, {
   get(_target, prop) {
     const client = getStripe();
-    const value = (client as any)[prop];
+    const value = (client as unknown as Record<PropertyKey, unknown>)[prop];
     if (typeof value === "function") {
       return value.bind(client);
     }

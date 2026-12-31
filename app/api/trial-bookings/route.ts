@@ -183,7 +183,7 @@ export async function POST(req: NextRequest) {
           price: priceFormatted,
           date: formattedDate,
           time: formattedTime,
-          location: "Marseille Fight Club — 268 avenue de la Capelette, 13010 Marseille",
+          location: "Striking Camp — 268 avenue de la Capelette, 13010 Marseille",
         }),
         sendAdminTrialBookingNotification({
           prospectName: fullName,

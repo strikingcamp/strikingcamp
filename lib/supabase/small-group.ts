@@ -328,15 +328,74 @@ export async function getMemberUpcomingBookings(
 }
 
 /**
+ * Retourne la date YYYY-MM-DD du lundi de la semaine en cours en fuseau Europe/Paris.
+ */
+export function getCurrentParisMondayDateStr(now: Date = new Date()): string {
+  const parisDateStr = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  const [y, m, d] = parisDateStr.split("-").map(Number);
+  const noonUtc = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  const dow = noonUtc.getUTCDay(); // 0 = Dimanche, 1 = Lundi, ...
+  const diffToMonday = dow === 0 ? -6 : 1 - dow;
+  noonUtc.setUTCDate(noonUtc.getUTCDate() + diffToMonday);
+  return noonUtc.toISOString().slice(0, 10);
+}
+
+/**
+ * Retourne l'instant UTC ISO correspondant au lundi 00:00:00 (heure Europe/Paris)
+ * de la semaine en cours. Permet de filtrer `class_sessions` à partir de la semaine
+ * courante et d'éviter la troncature PostgREST à 1 000 lignes.
+ */
+export function getCurrentParisWeekStartIso(now: Date = new Date()): string {
+  const mondayStr = getCurrentParisMondayDateStr(now);
+  const [y, m, d] = mondayStr.split("-").map(Number);
+  const approxUtcMs = Date.UTC(y, m - 1, d, 0, 0, 0);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date(approxUtcMs));
+
+  const getPart = (type: string) =>
+    Number(parts.find((p) => p.type === type)?.value || "0");
+  const hour = getPart("hour") === 24 ? 0 : getPart("hour");
+  const parisAsUtcMs = Date.UTC(
+    getPart("year"),
+    getPart("month") - 1,
+    getPart("day"),
+    hour,
+    getPart("minute"),
+    getPart("second")
+  );
+  const offsetMs = parisAsUtcMs - approxUtcMs;
+  return new Date(approxUtcMs - offsetMs).toISOString();
+}
+
+/**
  * Récupère les sessions actives de cours depuis public.class_sessions
+ * à partir du lundi 00h00 (Europe/Paris) de la semaine en cours afin d'éviter
+ * que les séances passées historiques ne saturent le plafond PostgREST de 1 000 lignes.
  */
 export async function getActiveClassSessions(
   supabase: SupabaseClient
 ): Promise<ClassSession[]> {
+  const weekStartIso = getCurrentParisWeekStartIso();
   const { data, error } = await supabase
     .from("class_sessions")
     .select("*")
-    .order("starts_at", { ascending: true });
+    .eq("is_active", true)
+    .gte("starts_at", weekStartIso)
+    .order("starts_at", { ascending: true })
+    .limit(1000);
 
   if (error) {
     console.error("Erreur récupération class_sessions :", {

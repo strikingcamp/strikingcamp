@@ -43,6 +43,7 @@ import {
 } from "@/lib/supabase/admin";
 import AdminPrintAttendanceSheet from "./reservations/AdminPrintAttendanceSheet";
 import AdminSessionDetailsModal from "./reservations/AdminSessionDetailsModal";
+import { DAYS_ORDER } from "@/data/planning";
 
 const DAYS_SHORT_FR: Record<string, string> = {
   Lundi: "Lun",
@@ -51,6 +52,7 @@ const DAYS_SHORT_FR: Record<string, string> = {
   Jeudi: "Jeu",
   Vendredi: "Ven",
   Samedi: "Sam",
+  Dimanche: "Dim",
 };
 
 const MONTH_NAMES_FR = [
@@ -66,15 +68,6 @@ const MONTH_NAMES_FR = [
   "Octobre",
   "Novembre",
   "Décembre",
-];
-
-const OFFICIAL_PRIVATE_HOURS = [
-  { start: "08:00", end: "08:50" },
-  { start: "09:00", end: "09:50" },
-  { start: "10:00", end: "10:50" },
-  { start: "14:00", end: "14:50" },
-  { start: "15:00", end: "15:50" },
-  { start: "16:00", end: "16:50" },
 ];
 
 type ReservationTab = "trial" | "small_group" | "private";
@@ -120,7 +113,7 @@ export default function AdminReservationsView({
   // 2. Semaine et jours
   const weekOffset = initialWeekOffset;
 
-  // Calcul dynamique des 6 jours de la semaine (Lundi au Samedi)
+  // Calcul dynamique des 7 jours de la semaine (Lundi au Dimanche)
   const weekDays = useMemo(() => {
     const mondayParts = (weeklyData.weekMonday || "").split("-").map(Number);
     const mondayDate =
@@ -129,9 +122,8 @@ export default function AdminReservationsView({
         : new Date();
 
     const days = [];
-    const DAYS_ORDER = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
 
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < DAYS_ORDER.length; i++) {
       const d = new Date(mondayDate);
       d.setDate(d.getDate() + i);
 
@@ -1709,8 +1701,8 @@ export default function AdminReservationsView({
           </div>
         </div>
 
-        {/* Grille des 6 jours (Lundi au Samedi) : active en mode Jour pour choisir la date */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        {/* Grille des 7 jours (Lundi au Dimanche) : active en mode Jour pour choisir la date */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
           {weekDays.map((day) => {
             const isSelected = viewMode === "day" && day.dateStr === selectedDateStr;
             const counters = dayCounters[day.dateStr] || {
@@ -2419,18 +2411,12 @@ export default function AdminReservationsView({
             </div>
 
             {(() => {
-              // 1. Dictionnaire des créneaux par heure de début (garantissant que tous les créneaux réels apparaissent)
+              // 1. Dictionnaire des créneaux réels du jour présents dans class_sessions (aucun horaire fictif)
               const slotsMap = new Map<
                 string,
                 { start: string; end: string; session?: AdminClassSessionSummary }
               >();
 
-              // 1.a Créneaux officiels de base
-              for (const off of OFFICIAL_PRIVATE_HOURS) {
-                slotsMap.set(off.start, { start: off.start, end: off.end });
-              }
-
-              // 1.b Inclusion systématique de toutes les séances privées réelles présentes dans class_sessions
               for (const s of privateSessionsForDay) {
                 const sStart = getLocalTimeStr(s.starts_at);
                 const sEnd = s.ends_at ? getLocalTimeStr(s.ends_at) : "";

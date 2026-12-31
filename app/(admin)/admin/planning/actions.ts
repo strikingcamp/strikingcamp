@@ -167,7 +167,7 @@ export async function getAdminPlanningDataServerAction(): Promise<AdminPlanningD
       level: s.level || "Tous niveaux",
       starts_at: s.starts_at,
       ends_at: s.ends_at || s.starts_at,
-      max_capacity: s.max_capacity || (s.type === "private" ? 1 : 12),
+      max_capacity: s.max_capacity ?? (s.type === "private" ? 6 : 12),
       is_active: s.is_active ?? true,
       bookedCount: countsMap.get(s.id) || 0,
     }));
@@ -189,17 +189,32 @@ export async function getAdminPlanningDataServerAction(): Promise<AdminPlanningD
 }
 
 import { parisLocalToUtcIso } from "@/lib/supabase/admin";
+import { getCurrentParisMondayDateStr } from "@/lib/supabase/small-group";
+
+function revalidatePlanningPaths() {
+  revalidatePath("/planning");
+  revalidatePath("/kid-boxing");
+  revalidatePath("/disciplines/kid-boxing");
+  revalidatePath("/admin/planning");
+  revalidatePath("/admin/kid-boxing");
+  revalidatePath("/admin/cours-prives");
+  revalidatePath("/admin/reservations");
+  revalidatePath("/admin/parametres");
+  revalidatePath("/membre/planning");
+}
 
 /**
  * Synchronise précisément les séances class_sessions pour un template donné sur les 12 prochaines semaines.
- * Gère avec exactitude le fuseau Europe/Paris (UTC+2 été / UTC+1 hiver).
+ * Gère avec exactitude le fuseau Europe/Paris (UTC+2 été / UTC+1 hiver) et remonte les erreurs éventuelles.
  */
 async function syncClassSessionsForTemplate(
   adminSupabase: any,
   template: RecurringTemplateItem
-) {
+): Promise<{ syncedCount: number; errors: string[] }> {
   const currentMondayStr = getCurrentWeekMondayIso();
   const [mYear, mMonth, mDay] = currentMondayStr.split("-").map(Number);
+  let syncedCount = 0;
+  const errors: string[] = [];
 
   for (let w = 0; w < 12; w++) {
     const d = new Date(Date.UTC(mYear, mMonth - 1, mDay + (w * 7) + template.day_of_week, 12, 0, 0));
@@ -209,50 +224,125 @@ async function syncClassSessionsForTemplate(
     const dateStr = `${yyyy}-${mm}-${dd}`;
 
     const startTime = template.start_time.slice(0, 5);
-    const endTime = template.end_time ? template.end_time.slice(0, 5) : `${startTime}:50`;
+    const endTime = template.end_time
+      ? template.end_time.slice(0, 5)
+      : `${startTime.slice(0, 2)}:50`;
 
     const starts_at = parisLocalToUtcIso(dateStr, startTime);
     const ends_at = parisLocalToUtcIso(dateStr, endTime);
 
     // Vérifier si une séance existe déjà
-    let query = adminSupabase.from("class_sessions").select("id, is_active, template_id").eq("starts_at", starts_at);
+    let query = adminSupabase
+      .from("class_sessions")
+      .select("id, is_active, template_id")
+      .eq("starts_at", starts_at);
     if (template.type === "private") {
       query = query.eq("type", "private");
     } else {
       query = query.eq("template_id", template.id);
     }
-    const { data: existing } = await query.maybeSingle();
+    const { data: existing, error: existingErr } = await query.maybeSingle();
+
+    if (existingErr) {
+      errors.push(`${dateStr} (lecture) : ${existingErr.message}`);
+      continue;
+    }
+
+    const resolvedCategory =
+      template.type === "private"
+        ? "cours_individuel"
+        : template.discipline.toLowerCase().includes("lady")
+        ? "lady_striking"
+        : template.discipline.toLowerCase().includes("kid")
+        ? "kid_boxing"
+        : template.category || "cours_adulte";
+    const resolvedAgeGroup = template.target_age_group || "all";
 
     if (existing) {
       const sessionPayload: Record<string, any> = {
         template_id: template.id,
         discipline: template.discipline,
         level: template.level,
+        category: resolvedCategory,
+        target_age_group: resolvedAgeGroup,
         max_capacity: template.max_capacity,
         is_active: template.is_active,
       };
 
-      await adminSupabase
+      const { error: updateErr } = await adminSupabase
         .from("class_sessions")
         .update(sessionPayload)
         .eq("id", existing.id);
+
+      if (updateErr) {
+        errors.push(`${dateStr} (maj) : ${updateErr.message}`);
+      } else {
+        syncedCount++;
+      }
     } else if (template.is_active) {
       const insertPayload: Record<string, any> = {
         template_id: template.id,
         discipline: template.discipline,
         type: template.type,
         level: template.level,
+        category: resolvedCategory,
+        target_age_group: resolvedAgeGroup,
         starts_at,
         ends_at,
         max_capacity: template.max_capacity,
         is_active: true,
       };
 
-      await adminSupabase
+      const { error: insertErr } = await adminSupabase
         .from("class_sessions")
         .insert(insertPayload);
+
+      if (insertErr) {
+        errors.push(`${dateStr} (création) : ${insertErr.message}`);
+      } else {
+        syncedCount++;
+      }
     }
   }
+
+  if (errors.length > 0) {
+    console.error(
+      `[syncClassSessionsForTemplate] ${errors.length} erreur(s) pour template ${template.id} :`,
+      errors
+    );
+  }
+
+  return { syncedCount, errors };
+}
+
+/**
+ * Appelle la RPC `generate_recurring_schedule` en respectant la signature réelle
+ * `(p_start_date, p_weeks_count)` avec repli sur `(p_start_date, p_days_count)`.
+ */
+async function invokeGenerateRecurringScheduleRpc(
+  adminSupabase: any,
+  startDateIso: string
+): Promise<{ ok: boolean; error?: string; data?: unknown }> {
+  const genRes = await adminSupabase.rpc("generate_recurring_schedule", {
+    p_start_date: startDateIso,
+    p_weeks_count: 12,
+  });
+
+  if (genRes.error) {
+    const fallbackRes = await adminSupabase.rpc("generate_recurring_schedule", {
+      p_start_date: startDateIso,
+      p_days_count: 84,
+    });
+    if (!fallbackRes.error) {
+      return { ok: true, data: fallbackRes.data };
+    }
+    return {
+      ok: false,
+      error: genRes.error.message || fallbackRes.error.message,
+    };
+  }
+
+  return { ok: true, data: genRes.data };
 }
 
 function normalizeTime(timeStr: string): string {
@@ -294,19 +384,24 @@ export async function createRecurringTemplateServerAction(payload: {
         : payload.level;
 
     let computedCategory = payload.category || "cours_adulte";
-    if (effectiveDiscipline.toLowerCase().includes("lady")) computedCategory = "lady_striking";
+    if (payload.type === "private") computedCategory = "cours_individuel";
+    else if (effectiveDiscipline.toLowerCase().includes("lady")) computedCategory = "lady_striking";
     else if (effectiveDiscipline.toLowerCase().includes("kid")) computedCategory = "kid_boxing";
 
-    let computedAgeGroup = payload.target_age_group || "all";
+    let computedAgeGroup = payload.type === "private" ? "all" : (payload.target_age_group || "all");
     if (computedCategory === "kid_boxing" && computedAgeGroup === "all") {
       if (effectiveLevel.includes("5-8") || effectiveLevel.includes("5_8")) computedAgeGroup = "5_8";
       else if (effectiveLevel.includes("9-13") || effectiveLevel.includes("9_13")) computedAgeGroup = "9_13";
     }
 
     const rawCap = Number(payload.max_capacity);
-    const validatedCapacity = (!isNaN(rawCap) && rawCap >= 1 && Number.isInteger(rawCap)) ? rawCap : 12;
+    const validatedCapacity = (!isNaN(rawCap) && rawCap >= 1 && Number.isInteger(rawCap))
+      ? rawCap
+      : payload.type === "private"
+      ? 6
+      : 12;
 
-    // 1. Insertion dans recurring_schedule_templates
+    // 1. Insertion dans recurring_schedule_templates (avec persistance explicite category + target_age_group)
     const insertData: Record<string, any> = {
       day_of_week: payload.day_of_week,
       start_time: startTimeFormatted,
@@ -314,6 +409,8 @@ export async function createRecurringTemplateServerAction(payload: {
       type: payload.type,
       discipline: effectiveDiscipline,
       level: effectiveLevel,
+      category: computedCategory,
+      target_age_group: computedAgeGroup,
       max_capacity: validatedCapacity,
       is_active: true,
       updated_at: new Date().toISOString(),
@@ -341,38 +438,39 @@ export async function createRecurringTemplateServerAction(payload: {
     };
 
     // 2. Synchronisation directe des 12 semaines
+    let syncErrors: string[] = [];
     try {
-      await syncClassSessionsForTemplate(adminSupabase, normalizedNewTmpl as RecurringTemplateItem);
+      const syncRes = await syncClassSessionsForTemplate(
+        adminSupabase,
+        normalizedNewTmpl as RecurringTemplateItem
+      );
+      syncErrors = syncRes.errors;
     } catch (syncErr) {
-      console.warn("[AdminPlanning:Create] Note synchronisation directe :", syncErr);
+      const msg = syncErr instanceof Error ? syncErr.message : String(syncErr);
+      console.error("[AdminPlanning:Create] Erreur synchronisation directe :", msg);
+      syncErrors.push(msg);
     }
 
     // 3. Déclenchement de la génération immédiate sur l'horizon pour instancier les séances
-    try {
-      let genRes = await adminSupabase.rpc("generate_recurring_schedule", {
-        p_start_date: getCurrentWeekMondayIso(),
-        p_weeks_count: 12,
-      });
-      if (genRes.error) {
-        await adminSupabase.rpc("generate_recurring_schedule", {
-          p_start_date: getCurrentWeekMondayIso(),
-          p_days_count: 84,
-        });
-      }
-    } catch (genErr) {
-      console.warn("[AdminPlanning:Create] Note génération immédiate :", genErr);
+    const rpcRes = await invokeGenerateRecurringScheduleRpc(
+      adminSupabase,
+      getCurrentWeekMondayIso()
+    );
+    if (!rpcRes.ok) {
+      console.warn("[AdminPlanning:Create] RPC generate_recurring_schedule :", rpcRes.error);
     }
 
-    revalidatePath("/planning");
-    revalidatePath("/admin/planning");
-    revalidatePath("/admin/cours-prives");
-    revalidatePath("/admin/reservations");
-    revalidatePath("/membre/planning");
+    revalidatePlanningPaths();
+
+    const syncWarning =
+      syncErrors.length > 0 && !rpcRes.ok
+        ? ` Attention : synchronisation partielle des séances datées (${syncErrors.length} erreur(s)). Utilisez « Synchroniser le planning » si besoin.`
+        : "";
 
     return {
       success: true,
       data: newTmpl,
-      message: `Créneau récurrent ${payload.discipline} (${payload.start_time}) créé et planifié.`,
+      message: `Créneau récurrent ${payload.discipline} (${payload.start_time}) créé et planifié.${syncWarning}`,
     };
   } catch (err: any) {
     console.error("[AdminPlanning:Create EXCEPTION] :", err?.message || err);
@@ -530,9 +628,22 @@ export async function updateRecurringTemplateServerAction(
       unbookedSessionIds = futureSessionIds.filter((id) => !bookedIdsSet.has(id));
     }
 
-    // 3. Mise à jour du template
+    // 3. Mise à jour du template (avec persistance explicite de category & target_age_group)
+    const targetType = normalizedPayload.type ?? oldTmpl.type;
+    let resolvedCategory = normalizedPayload.category ?? oldTmpl.category ?? "cours_adulte";
+    if (targetType === "private") resolvedCategory = "cours_individuel";
+    else if (targetDiscipline.toLowerCase().includes("lady")) resolvedCategory = "lady_striking";
+    else if (targetDiscipline.toLowerCase().includes("kid")) resolvedCategory = "kid_boxing";
+
+    const resolvedAgeGroup =
+      targetType === "private"
+        ? "all"
+        : normalizedPayload.target_age_group ?? oldTmpl.target_age_group ?? "all";
+
     const updatePayload: Record<string, any> = {
       updated_at: new Date().toISOString(),
+      category: resolvedCategory,
+      target_age_group: resolvedAgeGroup,
     };
     if (normalizedPayload.day_of_week !== undefined) updatePayload.day_of_week = normalizedPayload.day_of_week;
     if (normalizedPayload.start_time !== undefined) updatePayload.start_time = normalizedPayload.start_time;
@@ -556,68 +667,96 @@ export async function updateRecurringTemplateServerAction(
     }
 
     // 4. Synchronisation des séances physiques
+    const syncErrors: string[] = [];
+    let rpcError: string | undefined;
+
     if (isScheduleOrDisciplineChanged) {
       // Cas A : L'horaire, le jour ou la discipline a changé.
       // -> Supprimer les futures occurrences NON réservées à l'ancien horaire (évite tout doublon)
       if (unbookedSessionIds.length > 0) {
-        await adminSupabase
+        const { error: delErr } = await adminSupabase
           .from("class_sessions")
           .delete()
           .in("id", unbookedSessionIds);
+        if (delErr) {
+          console.error("[AdminPlanning:Update] Erreur suppression anciennes séances :", delErr.message);
+          syncErrors.push(delErr.message);
+        }
       }
 
       // -> Synchroniser directement les nouvelles occurrences au nouvel horaire pour les 12 prochaines semaines
       try {
-        await syncClassSessionsForTemplate(adminSupabase, updatedTmpl as RecurringTemplateItem);
+        const syncRes = await syncClassSessionsForTemplate(
+          adminSupabase,
+          updatedTmpl as RecurringTemplateItem
+        );
+        syncErrors.push(...syncRes.errors);
       } catch (syncErr) {
-        console.warn("[AdminPlanning:Update] Note synchronisation directe :", syncErr);
+        const msg = syncErr instanceof Error ? syncErr.message : String(syncErr);
+        console.error("[AdminPlanning:Update] Erreur synchronisation directe :", msg);
+        syncErrors.push(msg);
       }
 
       // -> Déclencher la génération d'horizon
-      try {
-        await adminSupabase.rpc("generate_recurring_schedule", {
-          p_start_date: getCurrentWeekMondayIso(),
-          p_weeks_count: 12,
-        });
-      } catch (genErr) {
-        console.warn("[AdminPlanning:Update] Note régénération :", genErr);
+      const rpcRes = await invokeGenerateRecurringScheduleRpc(
+        adminSupabase,
+        getCurrentWeekMondayIso()
+      );
+      if (!rpcRes.ok) {
+        rpcError = rpcRes.error;
+        console.warn("[AdminPlanning:Update] RPC generate_recurring_schedule :", rpcRes.error);
       }
     } else {
       // Cas B : Changement simple (niveau, capacité, is_active)
       // -> Mise à jour de toutes les séances futures (ouvre les nouvelles places ou ajuste le niveau)
       if (futureSessionIds.length > 0) {
-        const sessionPatch: any = {};
+        const sessionPatch: any = {
+          category: resolvedCategory,
+          target_age_group: resolvedAgeGroup,
+        };
         if (normalizedPayload.level) sessionPatch.level = normalizedPayload.level;
         if (normalizedPayload.max_capacity !== undefined) sessionPatch.max_capacity = normalizedPayload.max_capacity;
         if (typeof normalizedPayload.is_active === "boolean") sessionPatch.is_active = normalizedPayload.is_active;
 
         if (Object.keys(sessionPatch).length > 0) {
-          await adminSupabase
+          const { error: patchErr } = await adminSupabase
             .from("class_sessions")
             .update(sessionPatch)
             .in("id", futureSessionIds);
+          if (patchErr) {
+            console.error("[AdminPlanning:Update] Erreur mise à jour séances futures :", patchErr.message);
+            syncErrors.push(patchErr.message);
+          }
         }
       }
 
       try {
-        await syncClassSessionsForTemplate(adminSupabase, updatedTmpl as RecurringTemplateItem);
+        const syncRes = await syncClassSessionsForTemplate(
+          adminSupabase,
+          updatedTmpl as RecurringTemplateItem
+        );
+        syncErrors.push(...syncRes.errors);
       } catch (syncErr) {
-        console.warn("[AdminPlanning:Update] Note sync in situ :", syncErr);
+        const msg = syncErr instanceof Error ? syncErr.message : String(syncErr);
+        console.error("[AdminPlanning:Update] Erreur sync in situ :", msg);
+        syncErrors.push(msg);
       }
     }
 
-    revalidatePath("/planning");
-    revalidatePath("/admin/planning");
-    revalidatePath("/admin/cours-prives");
-    revalidatePath("/admin/reservations");
-    revalidatePath("/membre/planning");
+    revalidatePlanningPaths();
+
+    const syncWarning =
+      syncErrors.length > 0 && rpcError
+        ? ` Attention : synchronisation partielle des séances futures (${syncErrors.length} erreur(s)).`
+        : "";
 
     return {
       success: true,
       data: updatedTmpl,
-      message: isScheduleOrDisciplineChanged
-        ? "Créneau repositionné et futures séances synchronisées au nouvel horaire."
-        : "Modèle récurrent et séances futures synchronisés avec succès.",
+      message:
+        (isScheduleOrDisciplineChanged
+          ? "Créneau repositionné et futures séances synchronisées au nouvel horaire."
+          : "Modèle récurrent et séances futures synchronisés avec succès.") + syncWarning,
     };
   } catch (err: any) {
     console.error("[AdminPlanning:Update EXCEPTION] :", err?.message || err);
@@ -661,11 +800,7 @@ export async function toggleDayTemplatesStatusServerAction(
       await updateRecurringTemplateServerAction(t.id, { is_active: isActive }, true);
     }
 
-    revalidatePath("/planning");
-    revalidatePath("/admin/planning");
-    revalidatePath("/admin/cours-prives");
-    revalidatePath("/admin/reservations");
-    revalidatePath("/membre/planning");
+    revalidatePlanningPaths();
 
     return {
       success: true,
@@ -729,8 +864,7 @@ export async function deleteRecurringTemplateServerAction(templateId: string): P
         .eq("template_id", templateId)
         .gte("starts_at", currentWeekMondayIso);
 
-      revalidatePath("/planning");
-      revalidatePath("/admin/planning");
+      revalidatePlanningPaths();
 
       return {
         success: true,
@@ -742,11 +876,7 @@ export async function deleteRecurringTemplateServerAction(templateId: string): P
     await adminSupabase.from("class_sessions").delete().eq("template_id", templateId);
     await adminSupabase.from("recurring_schedule_templates").delete().eq("id", templateId);
 
-    revalidatePath("/planning");
-    revalidatePath("/admin/planning");
-    revalidatePath("/admin/cours-prives");
-    revalidatePath("/admin/reservations");
-    revalidatePath("/membre/planning");
+    revalidatePlanningPaths();
 
     return {
       success: true,
@@ -919,11 +1049,7 @@ export async function triggerScheduleGenerationServerAction(): Promise<MutationR
       return { success: false, error: genRes.error.message };
     }
 
-    revalidatePath("/planning");
-    revalidatePath("/admin/planning");
-    revalidatePath("/admin/cours-prives");
-    revalidatePath("/admin/reservations");
-    revalidatePath("/membre/planning");
+    revalidatePlanningPaths();
 
     return {
       success: true,
@@ -936,13 +1062,10 @@ export async function triggerScheduleGenerationServerAction(): Promise<MutationR
 }
 
 /**
- * Calcule la date du lundi de la semaine en cours au format YYYY-MM-DD
+ * Calcule la date du lundi de la semaine en cours en fuseau Europe/Paris (YYYY-MM-DD).
+ * Évite le décalage UTC autour de minuit qui produisait un dimanche et faisait échouer
+ * la vérification ISODOW = 1 dans `generate_recurring_schedule`.
  */
 function getCurrentWeekMondayIso(): string {
-  const d = new Date();
-  const day = d.getDay();
-  // Dimanche = 0 (décalage de -6 jours), sinon (1 - day) jours pour atteindre Lundi
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-  d.setDate(d.getDate() + diffToMonday);
-  return d.toISOString().slice(0, 10);
+  return getCurrentParisMondayDateStr();
 }

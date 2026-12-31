@@ -45,7 +45,7 @@ export const allFaqItems: FaqItemDetailed[] = [
     category: "disciplines",
     question: "Quels sports de combat sont enseignés au Striking Camp ?",
     answer:
-      "Le club propose des cours de Boxe Anglaise, Kick Boxing, Boxe Thaï (Muay Thaï), Striking (combat debout complet), Boxing Bag (travail au sac), KB Shred (renforcement fonctionnel) et Lady Striking (section féminine).",
+      "Le club propose trois disciplines adultes principales — Kick Boxing, Boxe Thaï (Muay Thaï) et Boxe Anglaise — complétées par deux programmes spécifiques : Lady Striking (programme 100 % féminin) et Kid Boxing (Parent & Kid Boxing), ainsi que les Cours Individuels en petit effectif de 4 à 6 pratiquants.",
   },
   {
     category: "disciplines",
@@ -58,18 +58,6 @@ export const allFaqItems: FaqItemDetailed[] = [
     question: "Quelle est la différence entre la Boxe Anglaise, le Kick Boxing et la Boxe Thaï ?",
     answer:
       "La Boxe Anglaise se concentre sur les frappes avec les poings, les esquives et le jeu de jambes. Le Kick Boxing combine les poings et les coups de pied. La Boxe Thaï (Muay Thaï) intègre en plus les frappes de coudes, de genoux et le travail au corps-à-corps (clinch).",
-  },
-  {
-    category: "disciplines",
-    question: "En quoi consiste la discipline du Striking ?",
-    answer:
-      "Le Striking est une discipline qui mélange les sports de combat debout : boxe anglaise, kick boxing et boxe thaï, avec le contrôle de la cage, le clinch et des techniques de lutte gréco-romaine adaptées au travail debout.",
-  },
-  {
-    category: "disciplines",
-    question: "Qu'est-ce que le Boxing Bag et le KB Shred ?",
-    answer:
-      "Le Boxing Bag est une séance dynamique axée sur le travail au sac de frappe, combinant intensité cardiovasculaire et répétitions techniques sans opposition directe. Le KB Shred est un entraînement de préparation physique utilisant des kettlebells et des mouvements fonctionnels pour développer l'endurance et la puissance.",
   },
 
   // 3. Lady Striking (100% Femmes)
@@ -95,7 +83,7 @@ export const allFaqItems: FaqItemDetailed[] = [
     category: "lady",
     question: "Quels sont les créneaux dédiés au Lady Striking dans le planning ?",
     answer:
-      "Le Lady Striking propose 3 séances hebdomadaires : le mardi de 17:00 à 18:00, le jeudi de 17:30 à 18:30 et le samedi de 12:30 à 13:30. Vous pouvez retrouver la grille complète sur la page Planning.",
+      "Le programme Lady Striking est proposé plusieurs fois par semaine sur des créneaux 100 % féminins. Les jours et horaires en vigueur sont mis à jour en temps réel sur la page Planning.",
   },
 
   // 4. Formules & Organisation
@@ -103,31 +91,37 @@ export const allFaqItems: FaqItemDetailed[] = [
     category: "formules",
     question: "Quelles sont les formules d'entraînement proposées ?",
     answer:
-      "Striking Camp propose plusieurs formules d'adhésion : les Cours Adultes (Essentiel à 499 € / an ou All Access illimité à 890 € / an), la formule dédiée Lady Striking (499 € / an, 100% féminin, 3 séances / sem), le Kid Boxing pour enfants de 5 à 13 ans (349 € / saison, accès aux événements et stages), et les Cours Individuels (coaching individuel 1-on-1) avec le coach Mahfoud.",
+      "Striking Camp propose plusieurs formules d'adhésion : les Cours Adultes (Sans engagement mensuel, Essentiel avec 1 discipline au choix dont Lady Striking, et All Access illimité), le programme Kid Boxing — Parent & Kid Boxing (Enfant seul 350 €, Parent + Enfants 499 €) et les Cours Individuels (séances en petit effectif de 4 à 6 pratiquants avec accompagnement technique individualisé par le coach Mahfoud). Tous les tarifs officiels à jour sont consultables sur la page Tarifs.",
   },
   {
     category: "formules",
     question: "Quel est le tarif et le fonctionnement de l'offre Lady Striking ?",
     answer:
-      "La formule Lady Striking est proposée au tarif de 499 € / an (frais d'adhésion : 90 €, accès aux événements et stages inclus). Elle donne un accès à 3 séances par semaine sur les créneaux 100 % féminins du club, encadrés par le coach Mahfoud, combinant apprentissage technique, frappe au sac, renforcement musculaire et cardio-combat.",
+      "La discipline Lady Striking (100 % féminine) est accessible directement dans la formule Essentiel (1 discipline au choix, 3 séances par semaine sur les créneaux dédiés ; 60 € de frais de dossier pour l'engagement annuel, distincts du prix de l'abonnement). Le tarif en vigueur de la formule Essentiel est consultable sur la page Tarifs.",
   },
   {
     category: "formules",
-    question: "Comment fonctionnent les cours de Kid Boxing pour enfants ?",
+    question: "Comment fonctionnent les cours de Kid Boxing (Parent & Kid Boxing) ?",
     answer:
-      "Le Kid Boxing accueille les enfants de 5 à 13 ans, répartis en deux groupes d'âge adaptés : 5–8 ans (éveil, motricité et jeux éducatifs) et 9–13 ans (technique, coordination et discipline). L'adhésion est de 349 € pour l'ensemble de la saison (frais d'adhésion : 90 €, accès aux événements et stages inclus).",
+      "Le programme Parent & Kid Boxing est organisé hors vacances scolaires sur les créneaux affichés en temps réel sur la page Planning et sur la page d'inscription familiale /kid-boxing : Enfant seul (350 € / saison) ou Parent + Enfants (499 € / saison), payables en 1, 2 ou 3 fois sans frais.",
   },
   {
     category: "formules",
-    question: "Qu'est-ce que le format Cours Adulte ?",
+    question: "Qu'est-ce que le format Cours Adultes ?",
     answer:
-      "Le format Cours Adulte est un entraînement technique et physique de haut niveau dispensé en petit groupe encadré par le coach Mahfoud. Deux formules sont disponibles : Essentiel (3 séances par semaine sur créneaux dédiés) et All Access (accès illimité à tous les créneaux adultes).",
+      "Le format Cours Adultes rassemble nos entraînements techniques et physiques de Kick Boxing, Boxe Thaï et Boxe Anglaise encadrés par le coach Mahfoud. Trois formules sont disponibles : Sans Engagement (mensuel, aucun frais de dossier), Essentiel (engagement annuel, 1 discipline au choix dont Lady Striking) et All Access (engagement annuel, accès illimité).",
+  },
+  {
+    category: "formules",
+    question: "Comment fonctionnent les Cours Individuels ?",
+    answer:
+      "Les Cours Individuels sont des séances en petit effectif de 4 à 6 pratiquants, avec un accompagnement technique individualisé par le coach Mahfoud pour progresser à son rythme. Deux formules sont proposées : Sans engagement mensuel (aucun frais de dossier) ou Engagement annuel (60 € de frais de dossier, distincts du prix de l'abonnement).",
   },
   {
     category: "formules",
     question: "Les formules sont-elles avec ou sans engagement ?",
     answer:
-      "Les formules Cours Adultes et Lady Striking sont proposées avec engagement annuel, le Kid Boxing pour la saison, et les Cours Individuels sont disponibles au choix en formule mensuelle ou annuelle. Le détail complet de chaque offre est consultable sur la page Tarifs.",
+      "Les Cours Adultes sont disponibles au choix en formule mensuelle sans engagement (aucun frais de dossier) ou avec engagement annuel (Essentiel et All Access, 60 € de frais de dossier). Le Kid Boxing fonctionne à la saison, et les Cours Individuels sont proposés en formule mensuelle sans engagement ou avec engagement annuel. Le détail complet de chaque offre est consultable sur la page Tarifs.",
   },
 
   // 5. Informations pratiques
@@ -141,7 +135,7 @@ export const allFaqItems: FaqItemDetailed[] = [
     category: "pratique",
     question: "Quels sont les horaires généraux des entraînements ?",
     answer:
-      "Des séances sont organisées du lundi au samedi sur plusieurs créneaux : le matin dès 07h00, à la pause de midi (12h15), en fin de journée (entre 17h00 et 21h30), ainsi que le samedi en fin de matinée.",
+      "Des séances sont organisées du lundi au samedi sur plusieurs créneaux (matin, midi, fin de journée et samedi). L'ensemble des jours et horaires à jour est consultable en temps réel sur la page Planning.",
   },
   {
     category: "pratique",

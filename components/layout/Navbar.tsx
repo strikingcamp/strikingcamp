@@ -52,7 +52,7 @@ export default function Navbar() {
         </Link>
 
         {/* Desktop Menu */}
-        <div className="hidden md:flex items-center space-x-6 lg:space-x-8">
+        <div className="hidden lg:flex items-center space-x-6 xl:space-x-8">
           {links.map((link) => (
             <Link
               key={link.href}
@@ -70,9 +70,9 @@ export default function Navbar() {
           </Link>
         </div>
 
-        {/* Mobile Menu Toggle */}
+        {/* Mobile & Tablet Menu Toggle */}
         <button
-          className="md:hidden text-brand-white p-2 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
+          className="lg:hidden text-brand-white p-2 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
           aria-label={isMobileMenuOpen ? "Fermer le menu de navigation" : "Ouvrir le menu de navigation"}
           aria-expanded={isMobileMenuOpen}
@@ -90,7 +90,7 @@ export default function Navbar() {
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "100vh" }}
             exit={{ opacity: 0, height: 0 }}
-            className="md:hidden absolute top-full left-0 w-full bg-brand-black border-t border-brand-white/10 flex flex-col items-center justify-center space-y-6"
+            className="lg:hidden absolute top-full left-0 w-full bg-brand-black border-t border-brand-white/10 flex flex-col items-center justify-center space-y-6"
           >
             {links.map((link) => (
               <Link

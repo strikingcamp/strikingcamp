@@ -1,4 +1,4 @@
-export type DayName = "Lundi" | "Mardi" | "Mercredi" | "Jeudi" | "Vendredi" | "Samedi";
+export type DayName = "Lundi" | "Mardi" | "Mercredi" | "Jeudi" | "Vendredi" | "Samedi" | "Dimanche";
 export type PlanningCategory = "Cours Adulte" | "Lady Striking" | "Kid Boxing";
 
 export interface ScheduleCourse {
@@ -23,7 +23,7 @@ export interface SmallGroupScheduleItem {
   isActive?: boolean;
 }
 
-export const DAYS_ORDER: DayName[] = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
+export const DAYS_ORDER: DayName[] = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // DISCIPLINES ET NIVEAUX OFFICIELS
@@ -157,8 +157,7 @@ export const OFFICIAL_SCHEDULE_SESSIONS: SmallGroupScheduleItem[] = [
 
   // MERCREDI
   { id: "ad_7", day: "Mercredi", startTime: "07:00", endTime: "08:00", discipline: "Boxing Bag", category: "cours_adulte", targetAgeGroup: "all", level: "Drills", maxCapacity: 12, isActive: true },
-  { id: "kb_1", day: "Mercredi", startTime: "10:00", endTime: "11:00", discipline: "Kid Boxing", category: "kid_boxing", targetAgeGroup: "9_13", level: "9–13 ans", maxCapacity: 12, isActive: true },
-  { id: "kb_2", day: "Mercredi", startTime: "11:00", endTime: "12:00", discipline: "Kid Boxing", category: "kid_boxing", targetAgeGroup: "5_8", level: "5–8 ans", maxCapacity: 12, isActive: true },
+  { id: "kb_1", day: "Mercredi", startTime: "11:00", endTime: "12:30", discipline: "Kid Boxing", category: "kid_boxing", targetAgeGroup: "all", level: "Parent & Kid Boxing", maxCapacity: 12, isActive: true },
   { id: "ad_8", day: "Mercredi", startTime: "11:00", endTime: "12:00", discipline: "Kick Boxing", category: "cours_adulte", targetAgeGroup: "all", level: "Fondamentaux", maxCapacity: 12, isActive: true },
   { id: "ad_9", day: "Mercredi", startTime: "12:15", endTime: "13:15", discipline: "KB Shred", category: "cours_adulte", targetAgeGroup: "all", level: "Drills", maxCapacity: 12, isActive: true },
   { id: "ad_10", day: "Mercredi", startTime: "17:30", endTime: "18:30", discipline: "Striking", category: "cours_adulte", targetAgeGroup: "all", level: "Drills", maxCapacity: 12, isActive: true },
@@ -174,16 +173,15 @@ export const OFFICIAL_SCHEDULE_SESSIONS: SmallGroupScheduleItem[] = [
 
   // VENDREDI
   { id: "ad_17", day: "Vendredi", startTime: "07:00", endTime: "08:00", discipline: "Boxing Bag", category: "cours_adulte", targetAgeGroup: "all", level: "Fondamentaux", maxCapacity: 12, isActive: true },
-  { id: "kb_3", day: "Vendredi", startTime: "17:00", endTime: "18:00", discipline: "Kid Boxing", category: "kid_boxing", targetAgeGroup: "5_8", level: "5–8 ans", maxCapacity: 12, isActive: true },
   { id: "ad_18", day: "Vendredi", startTime: "17:00", endTime: "18:00", discipline: "Boxe Thaï", category: "cours_adulte", targetAgeGroup: "all", level: "Fondamentaux", maxCapacity: 12, isActive: true },
   { id: "ad_19", day: "Vendredi", startTime: "18:00", endTime: "19:00", discipline: "Boxe Thaï", category: "cours_adulte", targetAgeGroup: "all", level: "Fondamentaux", maxCapacity: 12, isActive: true },
   { id: "ad_20", day: "Vendredi", startTime: "19:30", endTime: "20:30", discipline: "Striking", category: "cours_adulte", targetAgeGroup: "all", level: "Drills", maxCapacity: 12, isActive: true },
 
   // SAMEDI
   { id: "ad_21", day: "Samedi", startTime: "09:00", endTime: "10:00", discipline: "Boxe anglaise", category: "cours_adulte", targetAgeGroup: "all", level: "Fondamentaux", maxCapacity: 12, isActive: true },
-  { id: "kb_4", day: "Samedi", startTime: "10:00", endTime: "11:00", discipline: "Kid Boxing", category: "kid_boxing", targetAgeGroup: "9_13", level: "9–13 ans", maxCapacity: 12, isActive: true },
   { id: "ad_22", day: "Samedi", startTime: "10:00", endTime: "11:00", discipline: "Kick Boxing", category: "cours_adulte", targetAgeGroup: "all", level: "Elite", maxCapacity: 12, isActive: true },
   { id: "ls_3", day: "Samedi", startTime: "12:30", endTime: "13:30", discipline: "Lady Striking", category: "lady_striking", targetAgeGroup: "all", level: "100% féminin", maxCapacity: 12, isActive: true },
+  { id: "kb_2", day: "Samedi", startTime: "15:00", endTime: "16:30", discipline: "Kid Boxing", category: "kid_boxing", targetAgeGroup: "all", level: "Parent & Kid Boxing", maxCapacity: 12, isActive: true },
 ];
 
 export const OFFICIAL_SMALL_GROUP_SESSIONS = OFFICIAL_SCHEDULE_SESSIONS;
@@ -199,13 +197,13 @@ export const DEFAULT_LADY_STRIKING_SLOTS: string[] = [
 ];
 
 export const KID_BOXING_SLOTS_5_8: string[] = [
-  "Mercredi : 11:00 – 12:00",
-  "Vendredi : 17:00 – 18:00",
+  "Mercredi : 11:00 – 12:30",
+  "Samedi : 15:00 – 16:30",
 ];
 
 export const KID_BOXING_SLOTS_9_13: string[] = [
-  "Mercredi : 10:00 – 11:00",
-  "Samedi : 10:00 – 11:00",
+  "Mercredi : 11:00 – 12:30",
+  "Samedi : 15:00 – 16:30",
 ];
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

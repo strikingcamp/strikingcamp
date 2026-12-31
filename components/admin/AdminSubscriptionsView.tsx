@@ -535,7 +535,7 @@ export default function AdminSubscriptionsView({
               {stats.activePrivate}
             </div>
             <p className="text-[11px] text-brand-white/40">
-              Cours Individuels (1-on-1)
+              Cours Individuels (4 à 6 pratiquants · suivi individualisé)
             </p>
           </div>
         </div>

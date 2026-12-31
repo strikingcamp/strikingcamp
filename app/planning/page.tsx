@@ -1,13 +1,15 @@
 import { createClient } from "@supabase/supabase-js";
-import PlanningSection from "@/components/sections/PlanningSection";
+import PlanningSection, { type PlanningLoadState } from "@/components/sections/PlanningSection";
 import {
   type PlanningCategory,
   type DayName,
   type ScheduleCourse,
-  DAYS_ORDER,
-  publicScheduleData,
 } from "@/data/planning";
-import { getDisciplinePlanningCategory, getTargetAgeGroup } from "@/lib/access-control";
+import {
+  buildPublicScheduleFromTemplates,
+  createEmptyPublicSchedule,
+  fetchActiveScheduleTemplates,
+} from "@/lib/supabase/dynamic-schedule";
 
 export const metadata = {
   title: "Planning des Cours de Boxe et Sports de Combat à Marseille (13010)",
@@ -45,91 +47,56 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function PlanningPage() {
-  let scheduleData: Record<PlanningCategory, Record<DayName, ScheduleCourse[]>> = publicScheduleData;
+  let scheduleData: Record<PlanningCategory, Record<DayName, ScheduleCourse[]>> =
+    createEmptyPublicSchedule();
+  let scheduleState: PlanningLoadState = "empty";
   let isSmallGroupActive = true;
 
   try {
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
-    );
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseKey =
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-    // 1. & 2. Lecture parallèle du statut du service Small Group et des créneaux récurrents actifs
-    const [settingsRes, templatesRes] = await Promise.all([
-      supabase
-        .from("service_settings")
-        .select("service_key, is_active")
-        .eq("service_key", "small_group")
-        .maybeSingle(),
-      supabase
-        .from("recurring_schedule_templates")
-        .select("id, day_of_week, start_time, end_time, type, discipline, level, max_capacity, is_active")
-        .eq("is_active", true)
-        .eq("type", "small_group")
-        .order("day_of_week", { ascending: true })
-        .order("start_time", { ascending: true }),
-    ]);
+    if (!supabaseUrl || !supabaseKey) {
+      console.error("[PlanningPage] Configuration Supabase manquante.");
+      scheduleState = "error";
+    } else {
+      const supabase = createClient(supabaseUrl, supabaseKey);
 
-    if (settingsRes.data) {
-      isSmallGroupActive = Boolean(settingsRes.data.is_active);
-    }
+      const [settingsRes, templatesRes] = await Promise.all([
+        supabase
+          .from("service_settings")
+          .select("service_key, is_active")
+          .eq("service_key", "small_group")
+          .maybeSingle(),
+        fetchActiveScheduleTemplates(supabase, { type: "small_group" }),
+      ]);
 
-    const { data: templates, error } = templatesRes;
-
-    if (!error && templates && templates.length > 0) {
-      const initDays = () => ({
-        Lundi: [],
-        Mardi: [],
-        Mercredi: [],
-        Jeudi: [],
-        Vendredi: [],
-        Samedi: [],
-      });
-
-      const dynamicSchedule: Record<PlanningCategory, Record<DayName, ScheduleCourse[]>> = {
-        "Cours Adulte": initDays(),
-        "Lady Striking": initDays(),
-        "Kid Boxing": initDays(),
-      };
-
-      for (const t of templates) {
-        const day = DAYS_ORDER[t.day_of_week];
-        if (!day) continue;
-
-        const timeFormatted = t.end_time
-          ? `${t.start_time.slice(0, 5)} → ${t.end_time.slice(0, 5)}`
-          : t.start_time.slice(0, 5);
-
-        const categoryKey = getDisciplinePlanningCategory(t.discipline);
-        const cat: PlanningCategory =
-          categoryKey === "lady_striking"
-            ? "Lady Striking"
-            : categoryKey === "kid_boxing"
-            ? "Kid Boxing"
-            : "Cours Adulte";
-
-        const ageGroup = getTargetAgeGroup(t.level);
-
-        dynamicSchedule[cat][day].push({
-          name: t.discipline,
-          level: t.level,
-          time: timeFormatted,
-          places: "",
-          category: categoryKey,
-          ageGroup,
-        });
+      if (settingsRes.data) {
+        isSmallGroupActive = Boolean(settingsRes.data.is_active);
       }
 
-      scheduleData = dynamicSchedule;
+      if (!templatesRes.ok) {
+        console.error("[PlanningPage] Erreur chargement planning Supabase :", templatesRes.error);
+        scheduleState = "error";
+      } else if (templatesRes.templates.length === 0) {
+        scheduleState = "empty";
+      } else {
+        scheduleData = buildPublicScheduleFromTemplates(templatesRes.templates);
+        scheduleState = "loaded";
+      }
     }
   } catch (err) {
-    console.warn("[PlanningPage] Utilisation du planning de référence (fallback) :", err);
+    console.error("[PlanningPage] Exception lors du chargement du planning Supabase :", err);
+    scheduleState = "error";
   }
 
   return (
     <div className="pt-20 bg-transparent min-h-screen">
       <PlanningSection
         initialScheduleData={scheduleData}
+        scheduleState={scheduleState}
         isSmallGroupActive={isSmallGroupActive}
       />
     </div>

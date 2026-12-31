@@ -4,6 +4,8 @@ import type { Metadata } from "next";
 import { MemberProvider } from "@/components/membre/MemberContext";
 import MemberBottomNav from "@/components/membre/MemberBottomNav";
 import MemberHeader from "@/components/membre/MemberHeader";
+import { MemberKidBoxingOverdueBanner } from "@/components/membre/MemberKidBoxingBanner";
+import { getMemberKidBoxingOverview } from "@/lib/kid-boxing/member";
 import QuickActionModal from "@/components/membre/modals/QuickActionModal";
 import BookingConfirmModal from "@/components/membre/modals/BookingConfirmModal";
 import BookingCancelModal from "@/components/membre/modals/BookingCancelModal";
@@ -40,6 +42,9 @@ export default async function MembreLayout({
   const lastName = meta.last_name || "";
   const role = meta.role || "Membre";
 
+  // Vérification serveur des éventuels retards de paiement KID BOXING (dossiers approuvés uniquement)
+  const kbOverview = await getMemberKidBoxingOverview(user.id, user.email);
+
   return (
     <MemberProvider>
       <div className="min-h-screen bg-[#070c16] text-brand-white flex flex-col font-sans relative selection:bg-brand-blue selection:text-brand-black">
@@ -48,6 +53,7 @@ export default async function MembreLayout({
 
         {/* Contenu principal avec padding en bas pour la barre de navigation */}
         <main className="flex-1 pb-28 pt-4">
+          <MemberKidBoxingOverdueBanner overdueAlerts={kbOverview.overdueAlerts} />
           {children}
         </main>
 

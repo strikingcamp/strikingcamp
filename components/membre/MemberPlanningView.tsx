@@ -18,7 +18,7 @@ import {
 import { useMember, type BookingSlot } from "./MemberContext";
 import type { ClassSession } from "@/lib/supabase/small-group";
 import { formatToParisDate, formatToParisTime } from "@/lib/supabase/admin";
-import { getLevelBadgeClasses } from "@/data/planning";
+import { DAYS_ORDER, getLevelBadgeClasses, type DayName } from "@/data/planning";
 import { getDisciplinePlanningCategory, getTargetAgeGroup } from "@/lib/access-control";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +27,6 @@ import { cn } from "@/lib/utils";
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 type Category = "Cours Individuels" | "Cours Adultes";
-type DayName = "Lundi" | "Mardi" | "Mercredi" | "Jeudi" | "Vendredi" | "Samedi";
 
 interface DemoSlot {
   id: string;
@@ -52,8 +51,6 @@ interface DemoSlot {
   isPast?: boolean;
 }
 
-const DAYS_ORDER: DayName[] = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
-
 const MONTH_NAMES_FR = [
   "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
   "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"
@@ -67,8 +64,23 @@ const PRIVATE_DISCIPLINES = [
   { name: "Boxe anglaise", desc: "Technique de poings, esquives, combinaisons et précision" },
   { name: "Kick Boxing", desc: "Pieds-poings, timing, enchaînements et déplacements" },
   { name: "Boxe Thaï", desc: "Poings, pieds, coudes, genoux et clinch (Muay Thaï)" },
-  { name: "Striking", desc: "Percussion polyvalente, transitions et puissance" },
+  {
+    name: "Préparation physique (Boxing Shred)",
+    desc: "Conditionnement métabolique, cardio-boxe, explosivité et endurance",
+  },
 ];
+
+function formatCycleDateFr(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const raw = new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Europe/Paris",
+    day: "numeric",
+    month: "long",
+  }).format(d);
+  return raw.replace(/\b([a-zà-ÿ])/gi, (m) => m.toUpperCase());
+}
 
 const PRIVATE_LEVELS = [
   { name: "Débutant", desc: "Apprentissage des fondamentaux, garde, posture et coordination" },
@@ -99,7 +111,7 @@ function getCurrentDayName(): DayName {
     4: "Jeudi",
     5: "Vendredi",
     6: "Samedi",
-    0: "Lundi",
+    0: "Dimanche",
   };
   return map[dayIndex] || "Lundi";
 }
@@ -334,6 +346,8 @@ export default function MemberPlanningView() {
   // Quota partagé
   const remainingQuota = privateQuota?.sessionsRemaining ?? 6;
   const totalQuota = privateQuota?.quotaTotal ?? 8;
+  const cycleStartLabel = formatCycleDateFr(privateQuota?.cycleStart);
+  const cycleEndLabel = formatCycleDateFr(privateQuota?.cycleEnd);
 
   // Dates de la semaine (calcul dynamique à partir de la date réelle du jour)
   const mondayDate = useMemo(() => {
@@ -342,13 +356,13 @@ export default function MemberPlanningView() {
     return d;
   }, [weekOffset]);
 
-  const saturdayDate = useMemo(() => {
+  const sundayDate = useMemo(() => {
     const d = new Date(mondayDate);
-    d.setDate(d.getDate() + 5);
+    d.setDate(d.getDate() + 6);
     return d;
   }, [mondayDate]);
 
-  const weekLabel = `${mondayDate.getDate()} ${MONTH_NAMES_FR[mondayDate.getMonth()]} – ${saturdayDate.getDate()} ${MONTH_NAMES_FR[saturdayDate.getMonth()]} ${saturdayDate.getFullYear()}`;
+  const weekLabel = `${mondayDate.getDate()} ${MONTH_NAMES_FR[mondayDate.getMonth()]} – ${sundayDate.getDate()} ${MONTH_NAMES_FR[sundayDate.getMonth()]} ${sundayDate.getFullYear()}`;
 
   // Calcul des dates par jour pour le calendrier
   const dayDateMap = useMemo(() => {
@@ -359,6 +373,7 @@ export default function MemberPlanningView() {
       Jeudi: { dateNum: 0, fullDateLabel: "", dateStr: "" },
       Vendredi: { dateNum: 0, fullDateLabel: "", dateStr: "" },
       Samedi: { dateNum: 0, fullDateLabel: "", dateStr: "" },
+      Dimanche: { dateNum: 0, fullDateLabel: "", dateStr: "" },
     };
 
     DAYS_ORDER.forEach((day, idx) => {
@@ -381,7 +396,7 @@ export default function MemberPlanningView() {
   // Quota hebdomadaire pour la formule Adulte Essentiel (3 séances max par semaine calendaire)
   const currentWeekBookingsCount = useMemo(() => {
     const mondayStr = dayDateMap["Lundi"]?.dateStr || formatToParisDate(mondayDate);
-    const saturdayStr = dayDateMap["Samedi"]?.dateStr || formatToParisDate(saturdayDate);
+    const sundayStr = dayDateMap["Dimanche"]?.dateStr || formatToParisDate(sundayDate);
     const bookedSessionIds = new Set<string>();
 
     // 1. Décompte depuis userBookings
@@ -395,7 +410,7 @@ export default function MemberPlanningView() {
       }
       if (dateIso) {
         const bDateStr = formatToParisDate(dateIso);
-        if (bDateStr >= mondayStr && (!saturdayStr || bDateStr <= saturdayStr)) {
+        if (bDateStr >= mondayStr && (!sundayStr || bDateStr <= sundayStr)) {
           if (sId) bookedSessionIds.add(sId);
         }
       }
@@ -408,7 +423,7 @@ export default function MemberPlanningView() {
           const matchS = availableSessions.find((s) => s.id === b.class_session_id);
           if (matchS) {
             const sDateStr = formatToParisDate(matchS.starts_at);
-            if (sDateStr >= mondayStr && (!saturdayStr || sDateStr <= saturdayStr)) {
+            if (sDateStr >= mondayStr && (!sundayStr || sDateStr <= sundayStr)) {
               bookedSessionIds.add(b.class_session_id);
             }
           }
@@ -417,7 +432,7 @@ export default function MemberPlanningView() {
     }
 
     return bookedSessionIds.size;
-  }, [userBookings, allConfirmedBookings, availableSessions, currentUserId, dayDateMap, mondayDate, saturdayDate]);
+  }, [userBookings, allConfirmedBookings, availableSessions, currentUserId, dayDateMap, mondayDate, sundayDate]);
 
   const isWeeklyLimitReached = isEssential && currentWeekBookingsCount >= 3;
 
@@ -448,7 +463,7 @@ export default function MemberPlanningView() {
   // Groupement des séances Small Group par jour
   const weekSessionsByDay = useMemo(() => {
     const grouped: Record<DayName, DemoSlot[]> = {
-      Lundi: [], Mardi: [], Mercredi: [], Jeudi: [], Vendredi: [], Samedi: [],
+      Lundi: [], Mardi: [], Mercredi: [], Jeudi: [], Vendredi: [], Samedi: [], Dimanche: [],
     };
 
     for (const s of slots) {
@@ -508,7 +523,7 @@ export default function MemberPlanningView() {
       }
     } else if (weekOffset > 0) {
       setWeekOffset((prev) => prev - 1);
-      setSelectedDayName("Samedi");
+      setSelectedDayName("Dimanche");
     }
   };
 
@@ -606,7 +621,7 @@ export default function MemberPlanningView() {
         sessionType: "Cours Individuel",
         day,
         time: `${selectedSlotForBooking.startTime} → ${selectedSlotForBooking.endTime}`,
-        date: dayDateMap[day]?.fullDateLabel || "31 Août 2026",
+        date: dayDateMap[day]?.fullDateLabel || "",
         level,
       });
 
@@ -797,13 +812,19 @@ export default function MemberPlanningView() {
                   {remainingQuota} / {totalQuota} séances restantes ce mois-ci
                 </p>
                 <p className="text-xs text-brand-white/60 font-medium">
-                  Cycle : <strong>25 Août</strong> → <strong>25 Septembre</strong>
+                  {cycleStartLabel && cycleEndLabel ? (
+                    <>
+                      Cycle : <strong>{cycleStartLabel}</strong> → <strong>{cycleEndLabel}</strong>
+                    </>
+                  ) : (
+                    "Cycle mensuel en cours"
+                  )}
                 </p>
               </div>
 
               <div className="text-xs text-brand-white/70 bg-black/40 px-3.5 py-2.5 rounded-xl border border-brand-white/10 flex items-center gap-2">
                 <Clock size={15} className="text-[#00d8ff] shrink-0" />
-                <span>Petit groupe (4 à 6 pers.) · <strong>50 min</strong></span>
+                <span>Petit effectif (4 à 6 pratiquants) · <strong>50 min</strong> · Suivi individualisé</span>
               </div>
             </div>
 
@@ -850,7 +871,7 @@ export default function MemberPlanningView() {
                 </h3>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {PRIVATE_DISCIPLINES.map(d => {
                   const isSel = selectedDiscipline === d.name;
                   return (
@@ -922,7 +943,7 @@ export default function MemberPlanningView() {
                 </h3>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-7 gap-2">
                 {DAYS_ORDER.map(day => {
                   const isSel = selectedDayName === day;
                   const dayInfo = dayDateMap[day];
@@ -1111,7 +1132,7 @@ export default function MemberPlanningView() {
                           </span>
                         </div>
                         <div className="text-xs text-zinc-400">
-                          Petit groupe (4 à 6 pers. · 50 min) · Réservé aux abonnés Cours Individuels
+                          Petit effectif (4 à 6 pratiquants · 50 min) · Suivi individualisé · Réservé aux abonnés Cours Individuels
                         </div>
                         <button
                           onClick={() => setIsPrivatePlanRequiredModalOpen(true)}
@@ -1141,7 +1162,7 @@ export default function MemberPlanningView() {
                         </span>
                       </div>
                       <div className="text-xs text-brand-white/60">
-                        Petit groupe ({slot.bookedCount}/{slot.maxCapacity} inscrits · 50 min)
+                        Petit effectif ({slot.bookedCount}/{slot.maxCapacity} inscrits · 50 min) · Suivi individualisé
                       </div>
                       <button
                         onClick={() => {
@@ -1270,8 +1291,8 @@ export default function MemberPlanningView() {
             </div>
           )}
 
-          {/* 1. SÉLECTEUR CALENDRIER DES 6 JOURS DE LA SEMAINE */}
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+          {/* 1. SÉLECTEUR CALENDRIER DES 7 JOURS DE LA SEMAINE */}
+          <div className="grid grid-cols-2 sm:grid-cols-7 gap-2">
             {DAYS_ORDER.map((day) => {
               const isSel = selectedDayName === day;
               const dayInfo = dayDateMap[day];
@@ -1853,7 +1874,7 @@ export default function MemberPlanningView() {
                   Vous devez posséder une formule Cours Individuel active pour pouvoir réserver cette séance.
                 </p>
                 <p className="text-brand-white/60">
-                  Consultez nos formules pour accéder aux réservations de cours individuels en petit groupe et bénéficier d&apos;un accompagnement personnalisé avec votre coach.
+                  Consultez nos formules pour accéder aux réservations de Cours Individuels (petit effectif de 4 à 6 pratiquants) et bénéficier d&apos;un accompagnement technique individualisé avec votre coach.
                 </p>
               </div>
 

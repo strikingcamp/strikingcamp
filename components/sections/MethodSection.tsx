@@ -64,26 +64,30 @@ const MAIN_LEVELS = [
   },
 ];
 
-const SPECIAL_CATEGORIES = [
+const SPECIAL_PROGRAMS = [
   {
-    name: "CARDIO",
-    badge: "Tous niveaux",
-    tagline: "Dépense énergétique & condition physique",
+    name: "KID BOXING",
+    badge: "Programme Parent & Enfant",
+    tagline: "Parent & Kid Boxing",
     description:
-      "Séances rythmées de 50 minutes au sac et au poids du corps (Boxing Bag, KB Shred) pour brûler des calories, renforcer le cœur et se défouler sans contact.",
+      "Un programme de Kick Boxing dédié aux enfants et aux parents pour développer la motricité, la coordination, la confiance en soi et le plaisir de pratiquer ensemble.",
+    href: "/disciplines/kid-boxing",
+    ctaLabel: "En savoir plus",
     colorClasses: {
-      border: "border-purple-500/30 hover:border-purple-500/60",
-      badge: "bg-purple-500/15 text-purple-400 border-purple-500/30",
-      glow: "group-hover:shadow-[0_0_25px_rgba(168,85,247,0.15)]",
-      accent: "text-purple-400",
+      border: "border-[#00d8ff]/30 hover:border-[#00d8ff]/60",
+      badge: "bg-[#00d8ff]/15 text-[#00d8ff] border-[#00d8ff]/30",
+      glow: "group-hover:shadow-[0_0_25px_rgba(0,216,255,0.15)]",
+      accent: "text-[#00d8ff]",
     },
   },
   {
     name: "LADY STRIKING",
-    badge: "100% féminin",
-    tagline: "Réservé exclusivement aux femmes",
+    badge: "Programme 100% féminin",
+    tagline: "Associé au Kick Boxing · Réservé aux femmes",
     description:
-      "Un créneau dédié aux femmes pour pratiquer la boxe et le kick boxing dans une ambiance bienveillante, dynamique et stimulante, encadrée par nos coachs.",
+      "Des cours collectifs dédiés exclusivement aux femmes pour pratiquer le Kick Boxing dans une ambiance bienveillante, dynamique et stimulante.",
+    href: "/disciplines/lady-striking",
+    ctaLabel: "Découvrir Lady Striking",
     colorClasses: {
       border: "border-pink-500/30 hover:border-pink-500/60",
       badge: "bg-pink-500/15 text-pink-400 border-pink-500/30",
@@ -174,9 +178,9 @@ export default function MethodSection() {
         ))}
       </div>
 
-      {/* Catégories Spécifiques : Cardio & Lady Striking */}
+      {/* Programmes Spécifiques : Kid Boxing & Lady Striking */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 mb-12 sm:mb-16">
-        {SPECIAL_CATEGORIES.map((cat, idx) => (
+        {SPECIAL_PROGRAMS.map((cat, idx) => (
           <motion.div
             key={cat.name}
             initial={{ opacity: 0, y: 20 }}
@@ -184,7 +188,7 @@ export default function MethodSection() {
             viewport={{ once: true }}
             transition={{ duration: 0.5, delay: 0.4 + idx * 0.1 }}
             className={cn(
-              "group relative bg-[#0c1322] border rounded-2xl p-6 sm:p-7 flex flex-col justify-between transition-all duration-300",
+              "group relative bg-[#0c1322] border rounded-2xl p-6 sm:p-7 flex flex-col justify-between gap-4 transition-all duration-300",
               cat.colorClasses.border,
               cat.colorClasses.glow
             )}
@@ -210,6 +214,19 @@ export default function MethodSection() {
                 {cat.description}
               </p>
             </div>
+
+            <div className="pt-2">
+              <Link
+                href={cat.href}
+                className={cn(
+                  "inline-flex items-center gap-1.5 text-xs font-heading font-bold uppercase tracking-wider hover:text-brand-white transition-colors",
+                  cat.colorClasses.accent
+                )}
+              >
+                <span>{cat.ctaLabel}</span>
+                <ArrowRight size={13} />
+              </Link>
+            </div>
           </motion.div>
         ))}
       </div>
@@ -234,7 +251,7 @@ export default function MethodSection() {
 
         <div className="flex flex-wrap items-center justify-center gap-4">
           <Link
-            href="/contact#essai"
+            href="/cours-decouverte"
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#00d8ff] hover:bg-[#00d8ff]/90 text-brand-black font-heading font-black text-xs uppercase tracking-wider shadow-lg shadow-[#00d8ff]/20 transition-all cursor-pointer"
           >
             Réserver une séance d&apos;essai

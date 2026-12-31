@@ -622,14 +622,14 @@ export default function AdminParametresView({ initialData }: AdminParametresView
               <div>
                 <h3 className="text-base font-heading font-black uppercase text-brand-white flex items-center gap-2">
                   <Layers size={18} className="text-brand-blue" />
-                  Capacités Officielles & Sources de Vérité
+                  Capacités Réelles du Planning (Supabase)
                 </h3>
                 <p className="text-xs text-brand-white/50 mt-0.5">
-                  Limites d&apos;accueil par créneau (verrouillées dans le code et les RPCs SQL).
+                  Capacités calculées dynamiquement depuis les créneaux actifs configurés dans le planning administrateur.
                 </p>
               </div>
-              <span className="px-2.5 py-1 rounded bg-brand-white/5 border border-brand-white/10 text-[10px] font-bold uppercase tracking-wider text-brand-white/50">
-                Lecture seule · V1
+              <span className="px-2.5 py-1 rounded bg-brand-blue/10 border border-brand-blue/25 text-[10px] font-bold uppercase tracking-wider text-brand-blue">
+                Synchronisé Supabase
               </span>
             </div>
 
@@ -637,17 +637,19 @@ export default function AdminParametresView({ initialData }: AdminParametresView
               <div className="bg-[#080d1a]/50 border border-brand-blue/20 rounded-xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-heading font-bold uppercase text-brand-blue">
-                    Cours Adulte
+                    Cours Adultes &amp; Programmes
                   </span>
                   <span className="text-xl font-heading font-black text-brand-white">
-                    {initialData.capacities.smallGroup} max
+                    {initialData.capacities.smallGroupLabel}
                   </span>
                 </div>
                 <p className="text-xs text-brand-white/60">
-                  Cours semi-privés encadrés avec coaching de proximité. Réservation nominative obligatoire.
+                  Cours collectifs encadrés. Capacité configurable par créneau depuis{" "}
+                  <code>/admin/planning</code>.
                 </p>
                 <div className="pt-2 border-t border-brand-white/5 text-[10px] text-brand-white/40">
-                  Vérifié dans RPC <code>book_small_group_session</code> & templates.
+                  {initialData.capacities.smallGroupTemplatesCount} créneau(x) actif(s) dans{" "}
+                  <code>recurring_schedule_templates</code>.
                 </div>
               </div>
 
@@ -657,14 +659,16 @@ export default function AdminParametresView({ initialData }: AdminParametresView
                     Cours Individuels
                   </span>
                   <span className="text-xl font-heading font-black text-brand-white">
-                    {initialData.capacities.private} max
+                    {initialData.capacities.privateLabel}
                   </span>
                 </div>
                 <p className="text-xs text-brand-white/60">
-                  Séance 1-on-1 avec un coach dédié (50 minutes de travail personnalisé).
+                  Séance en petit effectif (4 à 6 pratiquants, 50 min) avec accompagnement technique individualisé. Capacité configurable depuis{" "}
+                  <code>/admin/cours-prives</code>.
                 </p>
                 <div className="pt-2 border-t border-brand-white/5 text-[10px] text-brand-white/40">
-                  Réservation individuelle exclusive par créneau horaire.
+                  {initialData.capacities.privateTemplatesCount} créneau(x) actif(s) dans{" "}
+                  <code>recurring_schedule_templates</code>.
                 </div>
               </div>
             </div>

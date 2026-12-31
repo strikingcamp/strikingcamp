@@ -47,3 +47,6 @@ next-env.d.ts
 
 # recipes local cache
 /recipes/
+
+# local database backups (never commit to Git)
+/backups/

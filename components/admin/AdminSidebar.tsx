@@ -17,6 +17,7 @@ import {
   Trophy,
   Bell,
   UserCheck,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -86,6 +87,11 @@ const navItems = [
     label: "Événements",
     href: "/admin/evenements",
     icon: CalendarDays,
+  },
+  {
+    label: "Kid Boxing",
+    href: "/admin/kid-boxing",
+    icon: ShieldCheck,
   },
   {
     label: "Paramètres & Sécurité",

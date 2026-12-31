@@ -130,7 +130,7 @@ export default function BookingConfirmModal() {
                           : "bg-brand-blue/20 text-brand-blue border-brand-blue/30"
                       )}
                     >
-                      {isPrivate ? "Cours Individuel" : "Cours Adulte"} · {isPrivate ? "Petit groupe (4 à 6 pers.)" : "Groupe réduit"}
+                      {isPrivate ? "Cours Individuel · Petit effectif (4 à 6 pratiquants)" : "Cours Adultes"}
                     </span>
                   </div>
 
@@ -160,7 +160,7 @@ export default function BookingConfirmModal() {
                         Format
                       </span>
                       <span className="text-brand-white/80 font-medium">
-                        {isPrivate ? "Cours individuel en petit groupe (4 à 6 pers.)" : selectedSlot.level}
+                        {isPrivate ? "Cours Individuel (4 à 6 pratiquants · suivi individualisé)" : selectedSlot.level}
                       </span>
                     </div>
                   )}

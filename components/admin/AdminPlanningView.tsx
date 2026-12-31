@@ -125,7 +125,7 @@ export default function AdminPlanningView({
   const [sgFormDay, setSgFormDay] = useState<DayName>("Lundi");
   const [sgFormStart, setSgFormStart] = useState("09:00");
   const [sgFormEnd, setSgFormEnd] = useState("09:50");
-  const [sgFormDiscipline, setSgFormDiscipline] = useState<string>("Boxing Bag");
+  const [sgFormDiscipline, setSgFormDiscipline] = useState<string>("Kick Boxing");
   const [sgFormLevel, setSgFormLevel] = useState<SmallGroupLevel>("Fondamentaux");
   const [sgFormCapacity, setSgFormCapacity] = useState(12);
 
@@ -345,6 +345,7 @@ export default function AdminPlanningView({
       Jeudi: [],
       Vendredi: [],
       Samedi: [],
+      Dimanche: [],
     };
     smallGroupSessions.forEach((s) => {
       if (selectedCategoryTab !== "all" && s.category !== selectedCategoryTab) {
@@ -477,7 +478,7 @@ export default function AdminPlanningView({
           <button
             onClick={() => {
               setSgFormCategory("cours_adulte");
-              setSgFormDiscipline("Boxing Bag");
+              setSgFormDiscipline("Kick Boxing");
               setSgFormLevel("Fondamentaux");
               setSgFormTargetAgeGroup("all");
               setIsAddSgModalOpen(true);
@@ -690,7 +691,7 @@ export default function AdminPlanningView({
                             setSgFormLevel("Tous niveaux");
                             setSgFormTargetAgeGroup("5_8");
                           } else {
-                            setSgFormDiscipline("Boxing Bag");
+                            setSgFormDiscipline("Kick Boxing");
                             setSgFormLevel("Fondamentaux");
                             setSgFormTargetAgeGroup("all");
                           }

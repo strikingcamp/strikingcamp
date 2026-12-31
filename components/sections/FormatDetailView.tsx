@@ -118,21 +118,41 @@ export default function FormatDetailView({ format }: FormatDetailViewProps) {
             transition={{ duration: 0.6, delay: 0.4 }}
             className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 mt-8 sm:mt-10"
           >
-            <button
-              type="button"
-              onClick={() => setIsTrialModalOpen(true)}
-              className="w-full sm:w-auto px-7 sm:px-8 py-3.5 sm:py-4 bg-brand-blue text-brand-black font-heading font-bold text-xs sm:text-sm uppercase tracking-wider hover:bg-brand-white transition-all duration-300 rounded-md text-center shadow-lg shadow-brand-blue/25 hover:shadow-brand-blue/40 cursor-pointer flex items-center justify-center gap-2"
-            >
-              RÉSERVER UN COURS D’ESSAI
-              <ArrowRight size={15} />
-            </button>
-            <Link
-              href="/planning"
-              className="w-full sm:w-auto px-6 sm:px-7 py-3.5 sm:py-4 bg-brand-white/5 border border-brand-white/15 text-brand-white hover:bg-brand-white/10 font-heading font-bold text-xs sm:text-sm uppercase tracking-wider transition-colors duration-300 rounded-md text-center flex items-center justify-center gap-2"
-            >
-              <Calendar size={15} className="text-brand-blue" />
-              VOIR LE PLANNING
-            </Link>
+            {format.slug === "coaching-prive" ? (
+              <>
+                <Link
+                  href="/tarifs#cours-prives"
+                  className="w-full sm:w-auto px-7 sm:px-8 py-3.5 sm:py-4 bg-brand-blue text-brand-black font-heading font-bold text-xs sm:text-sm uppercase tracking-wider hover:bg-brand-white transition-all duration-300 rounded-md text-center shadow-lg shadow-brand-blue/25 hover:shadow-brand-blue/40 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  VOIR LES TARIFS INDIVIDUELS
+                  <ArrowRight size={15} />
+                </Link>
+                <Link
+                  href="/contact"
+                  className="w-full sm:w-auto px-6 sm:px-7 py-3.5 sm:py-4 bg-brand-white/5 border border-brand-white/15 text-brand-white hover:bg-brand-white/10 font-heading font-bold text-xs sm:text-sm uppercase tracking-wider transition-colors duration-300 rounded-md text-center flex items-center justify-center gap-2"
+                >
+                  CONTACTER LE COACH
+                </Link>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsTrialModalOpen(true)}
+                  className="w-full sm:w-auto px-7 sm:px-8 py-3.5 sm:py-4 bg-brand-blue text-brand-black font-heading font-bold text-xs sm:text-sm uppercase tracking-wider hover:bg-brand-white transition-all duration-300 rounded-md text-center shadow-lg shadow-brand-blue/25 hover:shadow-brand-blue/40 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  RÉSERVER UN COURS D’ESSAI
+                  <ArrowRight size={15} />
+                </button>
+                <Link
+                  href="/planning"
+                  className="w-full sm:w-auto px-6 sm:px-7 py-3.5 sm:py-4 bg-brand-white/5 border border-brand-white/15 text-brand-white hover:bg-brand-white/10 font-heading font-bold text-xs sm:text-sm uppercase tracking-wider transition-colors duration-300 rounded-md text-center flex items-center justify-center gap-2"
+                >
+                  <Calendar size={15} className="text-brand-blue" />
+                  VOIR LE PLANNING
+                </Link>
+              </>
+            )}
           </motion.div>
         </div>
       </section>
@@ -179,6 +199,65 @@ export default function FormatDetailView({ format }: FormatDetailViewProps) {
           </div>
         </div>
       </section>
+
+      {/* 3B. Section Prestations / Disciplines incluses dans ce format */}
+      {format.prestations && format.prestations.length > 0 && (
+        <section className="py-8 sm:py-12 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="space-y-6">
+            <div className="text-center max-w-2xl mx-auto space-y-2">
+              <h2 className="font-heading text-2xl sm:text-3xl md:text-4xl font-black text-brand-white uppercase tracking-tight">
+                {format.prestationsTitle || "Prestations incluses"}
+              </h2>
+              {format.prestationsSubtitle && (
+                <p className="text-xs sm:text-sm text-brand-white/70 font-light leading-relaxed">
+                  {format.prestationsSubtitle}
+                </p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+              {format.prestations.map((item, idx) => {
+                const content = (
+                  <div className="h-full p-6 rounded-2xl bg-[#0c1322] border border-brand-white/10 hover:border-brand-blue/45 shadow-lg transition-all duration-300 flex flex-col justify-between gap-4">
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-heading font-bold uppercase tracking-wider bg-brand-blue/15 text-brand-blue border border-brand-blue/30">
+                          {item.badge}
+                        </span>
+                        <span className="text-xs font-heading font-black text-brand-white/30">
+                          0{idx + 1}
+                        </span>
+                      </div>
+                      <h3 className="font-heading text-xl font-black uppercase tracking-wider text-brand-white group-hover:text-brand-blue transition-colors">
+                        {item.title}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-brand-white/75 font-light leading-relaxed">
+                        {item.description}
+                      </p>
+                    </div>
+                    {item.href && (
+                      <div className="pt-3 border-t border-brand-white/5 inline-flex items-center gap-1.5 text-xs font-heading font-bold uppercase tracking-wider text-brand-blue group-hover:text-brand-white transition-colors">
+                        <span>Découvrir</span>
+                        <ArrowRight size={13} />
+                      </div>
+                    )}
+                  </div>
+                );
+
+                return item.href ? (
+                  <Link key={item.title} href={item.href} className="group block">
+                    {content}
+                  </Link>
+                ) : (
+                  <div key={item.title} className="group">
+                    {content}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* 4. Section Pour quel public ? */}
       <section className="py-8 sm:py-12 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -367,20 +446,40 @@ export default function FormatDetailView({ format }: FormatDetailViewProps) {
           </p>
 
           <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
-            <button
-              type="button"
-              onClick={() => setIsTrialModalOpen(true)}
-              className="w-full sm:w-auto px-8 py-4 bg-brand-blue text-brand-black font-heading font-bold text-xs sm:text-sm uppercase tracking-wider rounded-md hover:bg-brand-white transition-all shadow-lg shadow-brand-blue/30 cursor-pointer flex items-center justify-center gap-2"
-            >
-              RÉSERVER UN COURS D’ESSAI
-              <ArrowRight size={16} />
-            </button>
-            <Link
-              href="/tarifs"
-              className="w-full sm:w-auto px-7 py-4 bg-brand-white/5 text-brand-white font-heading font-bold text-xs sm:text-sm uppercase tracking-wider rounded-md border border-brand-white/10 hover:bg-brand-white/10 transition-colors"
-            >
-              VOIR LES FORMULES & TARIFS
-            </Link>
+            {format.slug === "coaching-prive" ? (
+              <>
+                <Link
+                  href="/tarifs#cours-prives"
+                  className="w-full sm:w-auto px-8 py-4 bg-brand-blue text-brand-black font-heading font-bold text-xs sm:text-sm uppercase tracking-wider rounded-md hover:bg-brand-white transition-all shadow-lg shadow-brand-blue/30 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  VOIR LES TARIFS INDIVIDUELS
+                  <ArrowRight size={16} />
+                </Link>
+                <Link
+                  href="/contact"
+                  className="w-full sm:w-auto px-7 py-4 bg-brand-white/5 text-brand-white font-heading font-bold text-xs sm:text-sm uppercase tracking-wider rounded-md border border-brand-white/10 hover:bg-brand-white/10 transition-colors"
+                >
+                  CONTACTER LE COACH
+                </Link>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsTrialModalOpen(true)}
+                  className="w-full sm:w-auto px-8 py-4 bg-brand-blue text-brand-black font-heading font-bold text-xs sm:text-sm uppercase tracking-wider rounded-md hover:bg-brand-white transition-all shadow-lg shadow-brand-blue/30 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  RÉSERVER UN COURS D’ESSAI
+                  <ArrowRight size={16} />
+                </button>
+                <Link
+                  href="/tarifs"
+                  className="w-full sm:w-auto px-7 py-4 bg-brand-white/5 text-brand-white font-heading font-bold text-xs sm:text-sm uppercase tracking-wider rounded-md border border-brand-white/10 hover:bg-brand-white/10 transition-colors"
+                >
+                  VOIR LES FORMULES &amp; TARIFS
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </section>

@@ -3,7 +3,7 @@ export const siteData = {
     name: "Striking Camp",
     description: "Un entraînement exigeant, une méthode précise, une culture du combat.",
     location: "Marseille",
-    disciplines: "Boxe Anglaise, Kickboxing & Muay Thai",
+    disciplines: "Kick Boxing, Boxe Thaï & Boxe Anglaise",
     copyright: "© 2026 Striking Camp. Tous droits réservés."
   },
   contact: {
@@ -21,8 +21,8 @@ export const siteData = {
   hero: {
     title: "STRIKING",
     title2: "CAMP",
-    subtitle: "Club de Boxe & Sports de Combat à Marseille (13010)",
-    description: "Un entraînement exigeant, une méthode précise, une culture du combat.",
+    subtitle: "Club de Kick Boxing, Boxe Thaï & Boxe Anglaise à Marseille (13010)",
+    description: "Cours collectifs adultes, programmes enfants et femmes, et coaching individuel sur-mesure.",
     primaryCta: "DÉCOUVRIR LE CLUB",
     secondaryCta: "REJOINDRE LE CAMP"
   },

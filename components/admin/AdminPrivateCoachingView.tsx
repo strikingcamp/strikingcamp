@@ -39,7 +39,7 @@ import { formatToParisDate, formatToParisTime } from "@/lib/supabase/admin";
 // TYPES ET DÉFINITIONS
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-type DayName = "Lundi" | "Mardi" | "Mercredi" | "Jeudi" | "Vendredi" | "Samedi";
+import { DAYS_ORDER, type DayName } from "@/data/planning";
 
 interface PrivateSlotConfig {
   id: string;
@@ -52,28 +52,18 @@ interface PrivateSlotConfig {
   dayIndices: number[];
 }
 
-const DAYS_ORDER: DayName[] = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
-
 const dayNameToIndex = (d: DayName): number => Math.max(0, DAYS_ORDER.indexOf(d));
 const indexToDayName = (i: number): DayName => DAYS_ORDER[i] || "Lundi";
 
-const INITIAL_PRIVATE_DAYS: Record<DayName, boolean> = {
-  Lundi: true,
-  Mardi: true,
-  Mercredi: true,
-  Jeudi: true,
-  Vendredi: true,
-  Samedi: true,
+const EMPTY_PRIVATE_DAYS: Record<DayName, boolean> = {
+  Lundi: false,
+  Mardi: false,
+  Mercredi: false,
+  Jeudi: false,
+  Vendredi: false,
+  Samedi: false,
+  Dimanche: false,
 };
-
-const INITIAL_PRIVATE_SLOTS: PrivateSlotConfig[] = [
-  { id: "priv_slot_1", templateIds: [], start: "08:00", end: "08:50", durationMin: 50, capacity: 6, isActive: true, dayIndices: [0, 1, 2, 3, 4, 5] },
-  { id: "priv_slot_2", templateIds: [], start: "09:00", end: "09:50", durationMin: 50, capacity: 6, isActive: true, dayIndices: [0, 1, 2, 3, 4, 5] },
-  { id: "priv_slot_3", templateIds: [], start: "10:00", end: "10:50", durationMin: 50, capacity: 6, isActive: true, dayIndices: [0, 1, 2, 3, 4, 5] },
-  { id: "priv_slot_4", templateIds: [], start: "14:00", end: "14:50", durationMin: 50, capacity: 6, isActive: true, dayIndices: [0, 1, 2, 3, 4, 5] },
-  { id: "priv_slot_5", templateIds: [], start: "15:00", end: "15:50", durationMin: 50, capacity: 6, isActive: true, dayIndices: [0, 1, 2, 3, 4, 5] },
-  { id: "priv_slot_6", templateIds: [], start: "16:00", end: "16:50", durationMin: 50, capacity: 6, isActive: true, dayIndices: [0, 1, 2, 3, 4, 5] },
-];
 
 interface AdminPrivateCoachingViewProps {
   initialTemplates?: RecurringTemplateItem[];
@@ -100,6 +90,7 @@ export default function AdminPrivateCoachingView({
         Jeudi: false,
         Vendredi: false,
         Samedi: false,
+        Dimanche: false,
       };
       for (const t of privTmpl) {
         const dName = indexToDayName(t.day_of_week);
@@ -109,7 +100,7 @@ export default function AdminPrivateCoachingView({
       }
       return daysMap;
     }
-    return INITIAL_PRIVATE_DAYS;
+    return EMPTY_PRIVATE_DAYS;
   }, [initialTemplates]);
 
   const initialPrivSlotsFromDb: PrivateSlotConfig[] = useMemo(() => {
@@ -169,7 +160,7 @@ export default function AdminPrivateCoachingView({
       return list;
     }
 
-    return INITIAL_PRIVATE_SLOTS;
+    return [];
   }, [initialTemplates]);
 
   // États locaux des modèles récurrents
@@ -931,10 +922,10 @@ export default function AdminPrivateCoachingView({
               <h2 className="text-lg font-heading font-black uppercase tracking-wider text-brand-white">
                 Jours d&apos;ouverture des cours individuels
               </h2>
-              <span className="text-xs text-brand-white/40 font-semibold">Du Lundi au Samedi</span>
+              <span className="text-xs text-brand-white/40 font-semibold">Du Lundi au Dimanche</span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-7 gap-3">
               {DAYS_ORDER.map((day) => {
                 const isActive = privateDays[day];
                 return (

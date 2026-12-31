@@ -45,6 +45,83 @@ export interface TrialDisciplineOption {
   name: string;
   description?: string;
   availableCount: number;
+  scheduleSummary: string | null;
+}
+
+const COMMERCIAL_TRIAL_DISCIPLINE_ORDER = [
+  "Kick Boxing",
+  "Boxe Thaï",
+  "Boxe Anglaise",
+  "Lady Striking",
+] as const;
+
+export type CommercialTrialDiscipline = (typeof COMMERCIAL_TRIAL_DISCIPLINE_ORDER)[number];
+
+/**
+ * Normalise le nom brut d'une discipline stockée dans `class_sessions` vers
+ * l'une des 4 disciplines commerciales éligibles aux cours d'essai.
+ * Retourne `null` pour toute discipline non éligible (ex: Kid Boxing, Boxing Bag, KB Shred, Striking).
+ */
+export function normalizeTrialDisciplineName(
+  raw: string | null | undefined
+): CommercialTrialDiscipline | null {
+  const clean = (raw || "").trim().toLowerCase();
+  if (!clean) return null;
+  if (clean === "kick boxing" || clean === "kickboxing" || clean === "kick-boxing") {
+    return "Kick Boxing";
+  }
+  if (clean === "boxe thaï" || clean === "boxe thai" || clean === "muay thaï" || clean === "muay thai") {
+    return "Boxe Thaï";
+  }
+  if (clean === "boxe anglaise" || clean === "boxing") {
+    return "Boxe Anglaise";
+  }
+  if (clean === "lady striking") {
+    return "Lady Striking";
+  }
+  return null;
+}
+
+/**
+ * Regroupe dynamiquement les séances d'essai disponibles par discipline commerciale
+ * et synthétise les jours/horaires réellement configurés dans Supabase.
+ */
+export function groupTrialSessionsByDiscipline(
+  sessions: TrialSessionOption[]
+): Record<CommercialTrialDiscipline, { availableCount: number; scheduleSummary: string | null; sessions: TrialSessionOption[] }> {
+  const map: Record<
+    CommercialTrialDiscipline,
+    { availableCount: number; scheduleSummary: string | null; sessions: TrialSessionOption[] }
+  > = {
+    "Kick Boxing": { availableCount: 0, scheduleSummary: null, sessions: [] },
+    "Boxe Thaï": { availableCount: 0, scheduleSummary: null, sessions: [] },
+    "Boxe Anglaise": { availableCount: 0, scheduleSummary: null, sessions: [] },
+    "Lady Striking": { availableCount: 0, scheduleSummary: null, sessions: [] },
+  };
+
+  for (const s of sessions) {
+    if (!s.isAvailable || s.placesAvailable <= 0) continue;
+    const norm = normalizeTrialDisciplineName(s.discipline);
+    if (!norm) continue;
+    map[norm].sessions.push(s);
+    map[norm].availableCount += 1;
+  }
+
+  for (const disc of COMMERCIAL_TRIAL_DISCIPLINE_ORDER) {
+    const list = map[disc].sessions;
+    if (list.length === 0) continue;
+    const uniqueSlots: string[] = [];
+    for (const s of list) {
+      const startOnly = (s.timeFormatted.split("→")[0] || s.timeFormatted).trim();
+      const label = `${s.dayName} ${startOnly}`;
+      if (!uniqueSlots.includes(label)) {
+        uniqueSlots.push(label);
+      }
+    }
+    map[disc].scheduleSummary = uniqueSlots.slice(0, 3).join(" · ");
+  }
+
+  return map;
 }
 
 /**
@@ -97,20 +174,21 @@ export async function isPrivateServiceActive(
 }
 
 /**
- * Récupère l'ensemble des créneaux réels futurs éligibles aux cours d'essai Small Group.
- * - Filtre strict : futures (starts_at > NOW()), actives (is_active = true), type = 'small_group'.
- * - Trois créneaux officiels d'essai :
- *   1. Mardi à 18:00 → Kick Boxing (Small Group)
- *   2. Vendredi à 18:00 → Boxe Thaï (Small Group)
- *   3. Samedi à 09:00 → Boxe Anglaise (Small Group)
- * - Calcule les places restantes réelles (capacité 12 max - bookings confirmés - trial_bookings confirmés).
+ * Récupère dynamiquement l'ensemble des créneaux réels futurs éligibles aux cours d'essai.
+ * - Source unique de vérité : `public.class_sessions` (géré par l'administrateur).
+ * - Aucun jour ni horaire n'est codé en dur.
+ * - Filtre strict : futures (`starts_at > NOW()` et non terminées), actives (`is_active = true`),
+ *   `type = 'small_group'`, disciplines commerciales éligibles (Kick Boxing, Boxe Thaï, Boxe Anglaise, Lady Striking),
+ *   et places restantes > 0.
+ * - Calcule les places restantes réelles (`max_capacity` de la séance - bookings confirmés - trial_bookings confirmés).
  * - Utilise strictement le fuseau Europe/Paris pour le formatage.
  */
 export async function getAvailableTrialSessions(
   supabase: SupabaseClient
 ): Promise<TrialSessionOption[]> {
   try {
-    const nowIso = new Date().toISOString();
+    const now = new Date();
+    const nowIso = now.toISOString();
 
     // 0. Vérification du statut du service Small Group dans service_settings
     const smallGroupActive = await isSmallGroupServiceActive(supabase);
@@ -118,16 +196,15 @@ export async function getAvailableTrialSessions(
       return [];
     }
 
-    // 1. Récupération des séances Small Group futures pour Kick Boxing, Boxe Thaï et Boxe anglaise
+    // 1. Récupération dynamique des séances futures actives de type small_group
     const { data: sessions, error: sessionsErr } = await supabase
       .from("class_sessions")
       .select("id, discipline, type, level, starts_at, ends_at, max_capacity, is_active")
       .eq("type", "small_group")
-      .in("discipline", ["Kick Boxing", "Kick boxing", "Kickboxing", "Boxe Thaï", "Boxe thai", "Muay Thaï", "Boxe Anglaise", "Boxe anglaise", "Boxing", "Lady Striking", "Lady striking"])
       .eq("is_active", true)
       .gt("starts_at", nowIso)
       .order("starts_at", { ascending: true })
-      .limit(90);
+      .limit(200);
 
     if (sessionsErr || !sessions) {
       console.error("[getAvailableTrialSessions] Erreur lecture class_sessions :", sessionsErr);
@@ -138,29 +215,13 @@ export async function getAvailableTrialSessions(
       return [];
     }
 
-    // 2. Filtrage strict sur les 3 créneaux d'essai officiels en heure de Paris :
-    // - Mardi 18:00 Kick Boxing
-    // - Vendredi 18:00 Boxe Thaï
-    // - Samedi 09:00 Boxe Anglaise
+    // 2. Filtrage dynamique par discipline commerciale autorisée & séance non terminée
+    //    (aucun jour ni horaire prédéfini en dur)
     const trialSessions = sessions.filter((s) => {
-      const sDate = new Date(s.starts_at);
-      const dayOfWeekStr = new Intl.DateTimeFormat("en-US", {
-        timeZone: "Europe/Paris",
-        weekday: "short",
-      }).format(sDate); // 'Tue', 'Fri', 'Sat'
-      const timeStr = formatToParisTime(s.starts_at); // '18:00', '09:00'
-      const disc = (s.discipline || "").trim();
-
-      const isTuesdayKickBoxing =
-        dayOfWeekStr === "Tue" && timeStr === "18:00" && disc.toLowerCase() === "kick boxing";
-      const isFridayBoxeThai =
-        dayOfWeekStr === "Fri" && timeStr === "18:00" && disc.toLowerCase() === "boxe thaï";
-      const isSaturdayBoxeAnglaise =
-        dayOfWeekStr === "Sat" &&
-        timeStr === "09:00" &&
-        (disc.toLowerCase() === "boxe anglaise" || disc.toLowerCase() === "boxing");
-
-      return isTuesdayKickBoxing || isFridayBoxeThai || isSaturdayBoxeAnglaise;
+      if (s.ends_at && new Date(s.ends_at).getTime() <= now.getTime()) {
+        return false;
+      }
+      return normalizeTrialDisciplineName(s.discipline) !== null;
     });
 
     if (trialSessions.length === 0) {
@@ -197,25 +258,22 @@ export async function getAvailableTrialSessions(
       }
     }
 
-    // 5. Construction des options formatées
+    // 5. Construction des options formatées (uniquement les séances réservables avec places > 0)
     const result: TrialSessionOption[] = [];
 
     for (const s of trialSessions) {
-      const disc = (s.discipline || "").trim();
-      let normalizedDisc = disc;
-      if (disc.toLowerCase() === "boxing" || disc.toLowerCase() === "boxe anglaise") {
-        normalizedDisc = "Boxe anglaise";
-      } else if (disc.toLowerCase() === "kick boxing" || disc.toLowerCase() === "kickboxing") {
-        normalizedDisc = "Kick Boxing";
-      } else if (disc.toLowerCase() === "boxe thaï" || disc.toLowerCase() === "boxe thai") {
-        normalizedDisc = "Boxe Thaï";
-      }
+      const normalizedDisc = normalizeTrialDisciplineName(s.discipline);
+      if (!normalizedDisc) continue;
 
-      const maxCap = s.max_capacity ?? 12;
+      const maxCap = typeof s.max_capacity === "number" && s.max_capacity > 0 ? s.max_capacity : 12;
       const bookedM = memberCounts.get(s.id) || 0;
       const bookedT = trialCounts.get(s.id) || 0;
       const placesOccupied = bookedM + bookedT;
       const placesRemaining = Math.max(0, maxCap - placesOccupied);
+
+      if (placesRemaining <= 0) {
+        continue;
+      }
 
       // Calcul des dates et heures en fuseau Europe/Paris
       const dateStr = formatToParisDate(s.starts_at);

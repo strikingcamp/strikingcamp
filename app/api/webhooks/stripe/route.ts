@@ -1,161 +1,82 @@
 import { NextRequest, NextResponse } from "next/server";
-import { stripe, SESSION_PACKS, computePackExpirationDate } from "@/lib/stripe";
-import { createAdminClient } from "@/lib/supabase/server";
+import type Stripe from "stripe";
+import { getStripe, isStripeConfigured } from "@/lib/stripe";
+import { handleKidBoxingStripeEvent } from "@/lib/kid-boxing/stripe";
+import { KID_BOXING_STRIPE_ENABLED } from "@/lib/kid-boxing/types";
 
 export async function POST(req: NextRequest) {
   const bodyText = await req.text();
   const signature = req.headers.get("stripe-signature");
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
 
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-
-  let event: any;
-
-  try {
-    if (webhookSecret && signature) {
-      event = stripe.webhooks.constructEvent(bodyText, signature, webhookSecret);
-    } else {
-      // Fallback dev / non-vérifié si secret non configuré
-      event = JSON.parse(bodyText);
-    }
-  } catch (err: any) {
-    console.error("[Stripe Webhook] Erreur signature webhook :", err.message);
+  // Fail-closed strict : jamais d'acceptation sans clé secrète + signature Stripe vérifiée
+  if (!isStripeConfigured() || !webhookSecret) {
+    console.error(
+      "[Stripe Webhook] Configuration serveur incomplète (STRIPE_SECRET_KEY ou STRIPE_WEBHOOK_SECRET manquante)."
+    );
     return NextResponse.json(
-      { error: `Erreur webhook : ${err.message}` },
+      { error: "Configuration webhook Stripe manquante côté serveur." },
+      { status: 500 }
+    );
+  }
+
+  if (!signature) {
+    console.warn("[Stripe Webhook] Requête rejetée : en-tête stripe-signature absent.");
+    return NextResponse.json(
+      { error: "En-tête stripe-signature requis." },
       { status: 400 }
     );
   }
 
-  // Traitement de l'événement checkout.session.completed (désactivé pour l'attribution automatique)
+  let event: Stripe.Event;
+
+  try {
+    event = getStripe().webhooks.constructEvent(bodyText, signature, webhookSecret);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Signature invalide";
+    console.error("[Stripe Webhook] Erreur vérification signature webhook :", message);
+    return NextResponse.json(
+      { error: `Erreur signature webhook : ${message}` },
+      { status: 400 }
+    );
+  }
+
+  // 1. Routage dédié au domaine KID BOXING (désactivé tant que KID_BOXING_STRIPE_ENABLED = false ;
+  //    le code Stripe est conservé intact pour réactivation ultérieure)
+  if (KID_BOXING_STRIPE_ENABLED) {
+    try {
+      const kbResult = await handleKidBoxingStripeEvent(event);
+      if (kbResult.handled) {
+        return NextResponse.json({
+          received: true,
+          domain: "kid_boxing",
+          duplicate: Boolean(kbResult.duplicate),
+          detail: kbResult.detail,
+        });
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Erreur traitement webhook Kid Boxing";
+      console.error("[Stripe Webhook] Erreur traitement Kid Boxing :", message);
+      return NextResponse.json(
+        { error: "Erreur interne lors du traitement du paiement." },
+        { status: 500 }
+      );
+    }
+  }
+
+  // 2. Parcours historiques hors Kid Boxing : attribution automatique conservée désactivée
   if (event.type === "checkout.session.completed") {
-    const session = event.data.object as any;
+    const session = event.data.object as Stripe.Checkout.Session;
 
     console.log(
-      `[Stripe Webhook] Événement checkout.session.completed reçu pour la session ${session?.id}. L'attribution automatique est désactivée (circuit validation administrative obligatoire).`
+      `[Stripe Webhook] Événement checkout.session.completed reçu pour la session ${session?.id}. L'attribution automatique des packs adultes reste désactivée (validation administrative obligatoire).`
     );
-    // STRIKING CAMP : L'attribution de crédits et d'abonnements est strictement réservée
-    // à la validation administrative via les RPC sécurisées.
     return NextResponse.json({
       received: true,
-      message: "Direct credit allocation via Stripe webhook is disabled. Administrative approval required.",
+      message:
+        "Direct credit allocation via Stripe webhook is disabled. Administrative approval required.",
     });
   }
 
   return NextResponse.json({ received: true });
-}
-
-/**
- * Traitement idempotent de l'achat d'un pack de crédits suite au paiement Stripe
- */
-async function handleCheckoutSessionCompleted(session: any) {
-  const metadata = session.metadata || {};
-  const packId = metadata.packId;
-  let userId = metadata.userId || session.client_reference_id;
-
-  if (!packId || !SESSION_PACKS[packId]) {
-    console.warn("[Stripe Webhook] Session sans packId valide :", session.id);
-    return;
-  }
-
-  const pack = SESSION_PACKS[packId];
-  const supabase = createAdminClient();
-
-  // 1. Protection contre les doublons : Idempotence stricte via stripe_checkout_session_id
-  const { data: existingPack } = await supabase
-    .from("member_session_credits")
-    .select("id")
-    .eq("stripe_checkout_session_id", session.id)
-    .maybeSingle();
-
-  if (existingPack) {
-    console.log(`[Stripe Webhook] Session ${session.id} déjà traitée (Pack ID: ${existingPack.id}). Idempotence garantie.`);
-    return;
-  }
-
-  // 2. Si aucun userId dans metadata, chercher ou associer via l'email du client
-  const customerEmail =
-    session.customer_details?.email || session.customer_email;
-
-  if (!userId && customerEmail) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("id")
-      .eq("email", customerEmail)
-      .maybeSingle();
-
-    if (profile?.id) {
-      userId = profile.id;
-    } else {
-      // Chercher dans auth.users
-      const { data: authUser } = await supabase.auth.admin.listUsers();
-      const matched = authUser?.users?.find(
-        (u) => u.email?.toLowerCase() === customerEmail.toLowerCase()
-      );
-      if (matched?.id) {
-        userId = matched.id;
-      }
-    }
-  }
-
-  if (!userId) {
-    console.error(
-      `[Stripe Webhook] Impossible d'associer le pack ${packId} : Aucun userId ni email trouvé pour la session ${session.id}`
-    );
-    return;
-  }
-
-  // 3. Récupération du plan_id correspondant au planCode dans public.plans
-  const { data: planData } = await supabase
-    .from("plans")
-    .select("id")
-    .eq("code", pack.planCode)
-    .maybeSingle();
-
-  if (!planData) {
-    console.error(`[Stripe Webhook] Plan introuvable pour le code ${pack.planCode}`);
-    return;
-  }
-
-  const startsAt = new Date();
-  const expiresAt = computePackExpirationDate(pack.id, startsAt);
-
-  // 4. Insertion du pack dans public.member_session_credits
-  const { data: newPack, error: packErr } = await supabase
-    .from("member_session_credits")
-    .insert({
-      user_id: userId,
-      plan_id: planData.id,
-      total_credits: pack.totalCredits,
-      remaining_credits: pack.totalCredits,
-      starts_at: startsAt.toISOString(),
-      expires_at: expiresAt.toISOString(),
-      status: "active",
-      stripe_payment_intent_id: session.payment_intent ? String(session.payment_intent) : null,
-      stripe_checkout_session_id: session.id,
-    })
-    .select()
-    .single();
-
-  if (packErr || !newPack) {
-    console.error("[Stripe Webhook] Erreur création member_session_credits :", packErr);
-    throw packErr;
-  }
-
-  // 5. Insertion de la transaction d'audit initiale dans public.session_credit_transactions
-  const { error: txErr } = await supabase
-    .from("session_credit_transactions")
-    .insert({
-      credit_pack_id: newPack.id,
-      user_id: userId,
-      delta: pack.totalCredits,
-      transaction_type: "purchase",
-      reason: `Achat Stripe en ligne : ${pack.name} (${pack.priceEuros} €)`,
-    });
-
-  if (txErr) {
-    console.error("[Stripe Webhook] Erreur enregistrement session_credit_transactions :", txErr);
-  }
-
-  console.log(
-    `[Stripe Webhook] ✅ Pack créé avec succès pour l'utilisateur ${userId} : ${pack.name} (${pack.totalCredits} crédits, expire le ${expiresAt.toISOString()})`
-  );
 }

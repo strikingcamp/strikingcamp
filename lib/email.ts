@@ -415,7 +415,7 @@ export interface AdminTrialCancellationNotificationData {
   time: string;
 }
 
-const OFFICIAL_VENUE = "Marseille Fight Club — 268 avenue de la Capelette, 13010 Marseille";
+const OFFICIAL_VENUE = "Striking Camp — 268 avenue de la Capelette, 13010 Marseille";
 
 /**
  * 5. Confirmation de cours d'essai envoyée au prospect

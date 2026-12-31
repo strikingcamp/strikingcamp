@@ -47,7 +47,7 @@ export default function HeroSection() {
               <span className="text-brand-blue">{siteData.hero.title2}</span>
             </span>
             <span className="font-heading text-xs sm:text-sm md:text-base font-semibold tracking-wider text-brand-blue uppercase mt-2 sm:mt-3">
-              Club de boxe et sports de combat à Marseille
+              Club de Kick Boxing, Boxe Thaï &amp; Boxe Anglaise à Marseille
             </span>
           </h1>
         </motion.div>
@@ -73,25 +73,25 @@ export default function HeroSection() {
           transition={{ duration: 0.7, delay: 0.3 }}
           className="font-heading text-xs sm:text-sm md:text-base font-normal italic tracking-wide text-brand-white uppercase max-w-xl px-2 leading-tight"
         >
-          VENEZ DÉCOUVRIR L’UNIVERS DES SPORTS DE COMBAT DEBOUT
+          COURS COLLECTIFS ADULTES, ENFANTS &amp; FEMMES • COACHING INDIVIDUEL
         </motion.p>
 
-        {/* 4. DISCIPLINES (non grasses, rapprochées, avec puces bleues) */}
+        {/* 4. DISCIPLINES PRINCIPALES & PROGRAMMES SPÉCIFIQUES */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.7, delay: 0.4 }}
           className="flex flex-wrap items-center justify-center gap-x-2 sm:gap-x-3 gap-y-1 font-heading text-xs sm:text-sm font-normal tracking-wider text-brand-white uppercase mt-1.5 sm:mt-2"
         >
-          <span>BOXE</span>
+          <span className="font-bold">KICK BOXING</span>
           <span className="text-brand-blue text-[9px] sm:text-[11px]">•</span>
-          <span>KICK BOXING</span>
+          <span className="font-bold">BOXE THAÏ</span>
           <span className="text-brand-blue text-[9px] sm:text-[11px]">•</span>
-          <span>BOXE THAÏ</span>
+          <span className="font-bold">BOXE ANGLAISE</span>
           <span className="text-brand-blue text-[9px] sm:text-[11px]">•</span>
-          <span>STRIKING</span>
+          <span className="text-brand-white/80">KID BOXING</span>
           <span className="text-brand-blue text-[9px] sm:text-[11px]">•</span>
-          <span>LADY STRIKING</span>
+          <span className="text-brand-white/80">LADY STRIKING</span>
         </motion.div>
 
         {/* 5. BOUTONS D'ACTION (largeur contrôlée sur mobile, proportionnée aux disciplines) */}

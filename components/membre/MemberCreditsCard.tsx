@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Zap,
@@ -20,8 +20,15 @@ import Link from "next/link";
 import { type MemberSessionCreditPack } from "@/lib/supabase/session-credits";
 import {
   type MembershipRequestItem,
+  getAvailablePlansForMembership,
   submitPackRequest,
 } from "@/lib/supabase/membership-requests";
+import {
+  formatPlanPriceEuros,
+  mergePackWithPublicPlan,
+  normalizePublicPlanRow,
+  type ResolvedSessionPack,
+} from "@/lib/plans-public";
 import { createClient } from "@/lib/supabase/client";
 import { useMember } from "@/components/membre/MemberContext";
 import { cn } from "@/lib/utils";
@@ -41,16 +48,36 @@ export default function MemberCreditsCard({
   const { refreshMemberData } = useMember();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [activePack10, setActivePack10] = useState<ResolvedSessionPack | null>(null);
   const [packNotes, setPackNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAvailablePlansForMembership(supabase)
+      .then((plans) => {
+        if (cancelled) return;
+        const normalized = plans.map((p) =>
+          normalizePublicPlanRow(p as unknown as Record<string, unknown>)
+        );
+        setActivePack10(mergePackWithPublicPlan("pack_10_small_group", normalized));
+      })
+      .catch((err) => {
+        console.warn("[MemberCreditsCard] Erreur lecture pack_10_small_group :", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase]);
 
   const activePacks = packs.filter(
     (p) => p.status === "active" && p.remainingCredits > 0
   );
 
   const handleOpenModal = () => {
+    if (!activePack10) return;
     setErrorMessage(null);
     setSuccessMessage(null);
     setPackNotes("");
@@ -58,27 +85,28 @@ export default function MemberCreditsCard({
   };
 
   const handleConfirmOrder = async () => {
+    if (!activePack10) return;
     setIsSubmitting(true);
     setErrorMessage(null);
     setSuccessMessage(null);
 
     try {
       const res = await submitPackRequest(supabase, {
-        planCode: "pack_10_small_group",
+        planCode: activePack10.planCode,
         memberNotes: packNotes.trim() || undefined,
       });
 
       if (res.success) {
         setSuccessMessage(
           res.message ||
-            "Votre demande pour le Pack 10 séances a été transmise avec succès."
+            `Votre demande pour le ${activePack10.name} a été transmise avec succès.`
         );
         await refreshMemberData();
       } else {
         setErrorMessage(res.error || "Impossible de passer la commande.");
       }
-    } catch (err: any) {
-      setErrorMessage(err.message || "Une erreur est survenue.");
+    } catch (err: unknown) {
+      setErrorMessage((err as Error).message || "Une erreur est survenue.");
     } finally {
       setIsSubmitting(false);
     }
@@ -234,9 +262,9 @@ export default function MemberCreditsCard({
       )}
 
       {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-          POINT D'ACCÈS PACK 10 (SI AUCUN PACK ACTIF ET AUCUNE DEMANDE EN ATTENTE)
+          POINT D'ACCÈS PACK 10 (UNIQUEMENT SI ACTIF DANS public.plans)
           ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
-      {activePacks.length === 0 && !pendingRequest && (
+      {activePacks.length === 0 && !pendingRequest && activePack10 && (
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -247,17 +275,22 @@ export default function MemberCreditsCard({
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-heading font-black text-brand-blue uppercase tracking-widest px-2.5 py-0.5 rounded bg-brand-blue/15 border border-brand-blue/30 inline-block">
-                  Packs de Séances Cours Adultes
+                  {activePack10.badgeText}
                 </span>
                 <span className="text-xs text-brand-white/60">
                   Sans engagement
                 </span>
               </div>
               <h3 className="text-base sm:text-lg font-heading font-black uppercase tracking-wide text-brand-white">
-                Pack 10 séances — Cours Adultes
+                {activePack10.name}
               </h3>
               <p className="text-xs text-brand-white/70 max-w-lg">
-                10 séances — 180 € — validité de 90 jours (3 mois). Accédez librement à toutes les disciplines adultes selon vos disponibilités.
+                {activePack10.totalCredits} séances —{" "}
+                {formatPlanPriceEuros(activePack10.priceCents)} € — validité{" "}
+                {activePack10.validityMonths
+                  ? `${activePack10.validityMonths} mois`
+                  : `${activePack10.validityDays || 30} jours`}
+                . {activePack10.description}
               </p>
             </div>
 
@@ -267,7 +300,9 @@ export default function MemberCreditsCard({
               className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-brand-blue hover:bg-brand-white text-brand-black font-heading font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md shadow-brand-blue/20 shrink-0 cursor-pointer"
             >
               <ShoppingBag size={14} />
-              <span>Commander le Pack 10 (180 €)</span>
+              <span>
+                Choisir cette formule ({formatPlanPriceEuros(activePack10.priceCents)} €)
+              </span>
             </button>
           </div>
         </motion.div>
@@ -277,7 +312,7 @@ export default function MemberCreditsCard({
           MODAL DE COMMANDE DU PACK 10 SÉANCES
           ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
       <AnimatePresence>
-        {isModalOpen && (
+        {isModalOpen && activePack10 && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0 }}
@@ -303,7 +338,7 @@ export default function MemberCreditsCard({
                     Packs de séances
                   </span>
                   <h3 className="text-xl font-heading font-black uppercase tracking-wide text-brand-white">
-                    Pack 10 séances — Cours Adultes
+                    {activePack10.name}
                   </h3>
                 </div>
                 <button
@@ -320,19 +355,35 @@ export default function MemberCreditsCard({
               <div className="bg-[#0a1120] border border-brand-white/10 rounded-2xl p-4 space-y-3 text-xs">
                 <div className="flex justify-between items-center text-brand-white/80 pb-2 border-b border-brand-white/5">
                   <span>Volume de séances</span>
-                  <strong className="text-brand-white font-heading font-black">10 séances</strong>
+                  <strong className="text-brand-white font-heading font-black">
+                    {activePack10.totalCredits} séances
+                  </strong>
                 </div>
                 <div className="flex justify-between items-center text-brand-white/80 pb-2 border-b border-brand-white/5">
                   <span>Tarif</span>
-                  <strong className="text-brand-blue text-sm font-heading font-black">180 € (soit 18 €/séance)</strong>
+                  <strong className="text-brand-blue text-sm font-heading font-black">
+                    {formatPlanPriceEuros(activePack10.priceCents)} €
+                    {activePack10.pricePerSessionEuros !== null
+                      ? ` (soit ${activePack10.pricePerSessionEuros.toLocaleString("fr-FR", {
+                          minimumFractionDigits: 0,
+                          maximumFractionDigits: 2,
+                        })} €/séance)`
+                      : ""}
+                  </strong>
                 </div>
                 <div className="flex justify-between items-center text-brand-white/80 pb-2 border-b border-brand-white/5">
                   <span>Durée de validité</span>
-                  <strong className="text-brand-white">90 jours (3 mois)</strong>
+                  <strong className="text-brand-white">
+                    {activePack10.validityMonths
+                      ? `${activePack10.validityMonths} mois`
+                      : `${activePack10.validityDays || 30} jours`}
+                  </strong>
                 </div>
                 <div className="flex justify-between items-center text-brand-white/80">
                   <span>Type d&apos;offre</span>
-                  <span className="text-emerald-400 font-semibold">Sans abonnement ni engagement</span>
+                  <span className="text-emerald-400 font-semibold">
+                    Sans abonnement ni engagement
+                  </span>
                 </div>
               </div>
 
@@ -388,7 +439,9 @@ export default function MemberCreditsCard({
                         </>
                       ) : (
                         <>
-                          <span>Confirmer la commande (180 €)</span>
+                          <span>
+                            Confirmer la commande ({formatPlanPriceEuros(activePack10.priceCents)} €)
+                          </span>
                           <ArrowRight size={14} />
                         </>
                       )}

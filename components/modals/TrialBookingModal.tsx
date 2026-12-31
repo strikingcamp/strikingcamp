@@ -25,7 +25,10 @@ import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import {
   getAvailableTrialSessions,
+  groupTrialSessionsByDiscipline,
   isSmallGroupServiceActive,
+  normalizeTrialDisciplineName,
+  type CommercialTrialDiscipline,
   type TrialSessionOption,
 } from "@/lib/supabase/trial-bookings";
 import {
@@ -42,34 +45,34 @@ interface TrialBookingModalProps {
 
 export type Step = 1 | 2 | 3 | 4 | 5;
 
-const TRIAL_DISCIPLINES = [
+const TRIAL_DISCIPLINES: Array<{
+  name: CommercialTrialDiscipline;
+  description: string;
+  tagLabel: string;
+}> = [
   {
     name: "Kick Boxing",
-    schedule: "Mardi · 18:00 → 19:00",
-    timeStr: "18:00 → 19:00",
-    dayName: "Mardi",
-    description: "Pieds-poings, cardio et précision technique en petit groupe encadré.",
-    badge: "Mardi 18:00 → 19:00",
+    description: "Pieds-poings, cardio et précision technique en cours adultes encadrés.",
+    tagLabel: "Cours Adultes",
   },
   {
     name: "Boxe Thaï",
-    schedule: "Vendredi · 18:00 → 19:00",
-    timeStr: "18:00 → 19:00",
-    dayName: "Vendredi",
-    description: "Muay Thaï complet, percussions et corps-à-corps en petit groupe encadré.",
-    badge: "Vendredi 18:00 → 19:00",
+    description: "Muay Thaï complet, percussions et corps-à-corps en cours adultes encadrés.",
+    tagLabel: "Cours Adultes",
   },
   {
     name: "Boxe Anglaise",
-    schedule: "Samedi · 09:00 → 10:00",
-    timeStr: "09:00 → 10:00",
-    dayName: "Samedi",
-    description: "Noble art, travail des appuis, esquives et combinaisons en petit groupe.",
-    badge: "Samedi 09:00 → 10:00",
+    description: "Noble art, travail des appuis, esquives et combinaisons en cours adultes encadrés.",
+    tagLabel: "Cours Adultes",
+  },
+  {
+    name: "Lady Striking",
+    description: "Programme 100 % féminin : technique pieds-poings, cardio au sac et confiance en soi.",
+    tagLabel: "100 % féminin",
   },
 ];
 
-const VENUE_NAME = "Marseille Fight Club";
+const VENUE_NAME = "Striking Camp";
 const VENUE_ADDRESS = "268 avenue de la Capelette, 13010 Marseille";
 
 export default function TrialBookingModal({
@@ -123,14 +126,12 @@ export default function TrialBookingModal({
           setSessions(data);
           setIsSmallGroupActive(smallGroupActive);
 
-          // Si une discipline est pré-sélectionnée et correspond à un créneau d'essai officiel
+          // Si une discipline est pré-sélectionnée et correspond à une discipline commerciale éligible
           let targetDiscipline = "";
           if (preselectedDiscipline) {
-            const match = TRIAL_DISCIPLINES.find(
-              (d) => d.name.toLowerCase() === preselectedDiscipline.toLowerCase()
-            );
-            if (match) {
-              targetDiscipline = match.name;
+            const normalized = normalizeTrialDisciplineName(preselectedDiscipline);
+            if (normalized) {
+              targetDiscipline = normalized;
             }
           }
 
@@ -183,40 +184,19 @@ export default function TrialBookingModal({
     };
   }, [isOpen]);
 
-  // Nombre de créneaux disponibles par discipline
-  const availableCountsByDiscipline = useMemo(() => {
-    let kickBoxingCount = 0;
-    let boxeThaiCount = 0;
-    let boxeAnglaiseCount = 0;
-
-    for (const s of sessions) {
-      if (s.isAvailable) {
-        const disc = s.discipline.toLowerCase();
-        if (disc === "kick boxing") kickBoxingCount++;
-        else if (disc === "boxe thaï") boxeThaiCount++;
-        else if (disc === "boxe anglaise" || disc === "boxing") boxeAnglaiseCount++;
-      }
-    }
-
-    return {
-      "Kick Boxing": kickBoxingCount,
-      "Boxe Thaï": boxeThaiCount,
-      "Boxe Anglaise": boxeAnglaiseCount,
-    };
-  }, [sessions]);
+  // Regroupement dynamique des séances disponibles par discipline commerciale (horaires réels Supabase)
+  const disciplineGroups = useMemo(
+    () => groupTrialSessionsByDiscipline(sessions),
+    [sessions]
+  );
 
   // Créneaux filtrés pour la discipline sélectionnée (Étape 2)
   const filteredSessions = useMemo(() => {
     if (!selectedDiscipline) return [];
-    return sessions.filter((s) => {
-      const sDisc = s.discipline.toLowerCase();
-      const selDisc = selectedDiscipline.toLowerCase();
-      const match =
-        sDisc === selDisc ||
-        (selDisc.includes("anglaise") && (sDisc.includes("anglaise") || sDisc === "boxing"));
-      return match && s.isAvailable;
-    });
-  }, [sessions, selectedDiscipline]);
+    const normalized = normalizeTrialDisciplineName(selectedDiscipline);
+    if (!normalized) return [];
+    return disciplineGroups[normalized]?.sessions || [];
+  }, [disciplineGroups, selectedDiscipline]);
 
   // Séance sélectionnée
   const selectedSession = useMemo(() => {
@@ -314,7 +294,7 @@ export default function TrialBookingModal({
           SESSION_ALREADY_STARTED: "Cette séance a déjà débuté.",
           PRIVATE_SESSION_NOT_ALLOWED: "Les cours privés ne sont pas éligibles aux cours d'essai.",
           COLLECTIVE_TRIAL_NOT_ALLOWED: "Les cours collectifs ne sont plus disponibles en cours d'essai.",
-          INVALID_SESSION_TYPE: "Les cours d'essai sont exclusivement réservés aux 4 créneaux officiels : Mardi 18:00 Boxe Thaï, Samedi 09:00 Boxe Anglaise, Samedi 10:00 Kick Boxing et Samedi 12:30 Lady Striking.",
+          INVALID_SESSION_TYPE: "Ce créneau n'est pas éligible aux cours d'essai. Veuillez choisir une séance disponible dans le planning.",
           SERVICE_UNAVAILABLE: "Le service Cours Adulte est actuellement désactivé et indisponible à la réservation.",
           ALREADY_BOOKED_THIS_SESSION: "Tu as déjà réservé un cours d'essai pour ce créneau !",
           ACTIVE_TRIAL_ALREADY_EXISTS:
@@ -494,73 +474,90 @@ export default function TrialBookingModal({
             )}
 
             {/* ─────────────────────────────────────────────────────────────────
-                ÉTAPE 1 : CHOIX DE LA DISCIPLINE D'ESSAI (Mardi Kick Boxing vs Vendredi Boxe Thaï)
+                ÉTAPE 1 : CHOIX DE LA DISCIPLINE D'ESSAI (100 % DYNAMIQUE SUPABASE)
                 ───────────────────────────────────────────────────────────────── */}
             {!loadingSessions && !loadError && isSmallGroupActive && step === 1 && (
               <div className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  {TRIAL_DISCIPLINES.map((d) => {
-                    const count = availableCountsByDiscipline[d.name as keyof typeof availableCountsByDiscipline] || 0;
-                    const isSelected = selectedDiscipline === d.name;
+                {sessions.length === 0 ? (
+                  <div className="py-12 text-center bg-[#0c1626] border border-brand-white/10 rounded-2xl p-6 space-y-3">
+                    <Calendar size={32} className="mx-auto text-brand-white/30" />
+                    <p className="text-sm font-heading font-bold uppercase text-brand-white/80">
+                      Aucun créneau d&apos;essai disponible pour le moment
+                    </p>
+                    <p className="text-xs text-brand-white/50 max-w-sm mx-auto">
+                      Les prochains créneaux ouverts à la réservation apparaîtront automatiquement dès leur publication sur le planning.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    {TRIAL_DISCIPLINES.map((d) => {
+                      const group = disciplineGroups[d.name];
+                      const count = group?.availableCount || 0;
+                      const scheduleSummary = group?.scheduleSummary || null;
+                      const isSelected = selectedDiscipline === d.name;
+                      const hasSlots = count > 0;
 
-                    return (
-                      <button
-                        key={d.name}
-                        type="button"
-                        onClick={() => handleSelectDiscipline(d.name)}
-                        className={cn(
-                          "group p-5 rounded-2xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between relative overflow-hidden",
-                          isSelected
-                            ? "bg-[#0c1626] border-2 border-brand-blue shadow-[0_0_30px_rgba(47,174,224,0.18)]"
-                            : "bg-[#0c1626] border-brand-white/10 hover:border-brand-blue/50 hover:bg-[#101e35]"
-                        )}
-                      >
-                        <div className="space-y-4">
-                          {/* Header : Badge créneau + Prix */}
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="px-3 py-1 rounded-full bg-brand-blue/15 border border-brand-blue/30 text-brand-blue font-heading font-black text-xs uppercase tracking-wider">
-                              {d.schedule}
-                            </span>
-                            <span className="text-2xl font-heading font-black text-brand-blue">
-                              {getTrialPriceFormatted("small_group")}
-                            </span>
+                      return (
+                        <button
+                          key={d.name}
+                          type="button"
+                          disabled={!hasSlots}
+                          onClick={() => hasSlots && handleSelectDiscipline(d.name)}
+                          className={cn(
+                            "group p-5 rounded-2xl border text-left transition-all duration-200 flex flex-col justify-between relative overflow-hidden",
+                            !hasSlots
+                              ? "bg-[#0c1626]/50 border-brand-white/5 opacity-60 cursor-not-allowed"
+                              : isSelected
+                              ? "bg-[#0c1626] border-2 border-brand-blue shadow-[0_0_30px_rgba(47,174,224,0.18)] cursor-pointer"
+                              : "bg-[#0c1626] border-brand-white/10 hover:border-brand-blue/50 hover:bg-[#101e35] cursor-pointer"
+                          )}
+                        >
+                          <div className="space-y-4">
+                            {/* Header : Horaires réels Supabase + Prix */}
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="px-3 py-1 rounded-full bg-brand-blue/15 border border-brand-blue/30 text-brand-blue font-heading font-black text-[11px] uppercase tracking-wider">
+                                {scheduleSummary || "Aucun créneau ouvert"}
+                              </span>
+                              <span className="text-2xl font-heading font-black text-brand-blue shrink-0">
+                                {getTrialPriceFormatted("small_group")}
+                              </span>
+                            </div>
+
+                            {/* Titre & Description */}
+                            <div className="space-y-1.5">
+                              <h3 className="text-lg font-heading font-black uppercase text-brand-white tracking-wider group-hover:text-brand-blue transition-colors">
+                                {d.name}
+                              </h3>
+                              <p className="text-xs sm:text-sm text-brand-white/70 leading-relaxed">
+                                {d.description}
+                              </p>
+                            </div>
+
+                            {/* Tags format */}
+                            <div className="flex items-center gap-2 text-[11px] text-brand-white/60">
+                              <span className="inline-flex items-center gap-1">
+                                <Users size={13} className="text-brand-blue" />
+                                {d.tagLabel}
+                              </span>
+                            </div>
                           </div>
 
-                          {/* Titre & Description */}
-                          <div className="space-y-1.5">
-                            <h3 className="text-lg font-heading font-black uppercase text-brand-white tracking-wider group-hover:text-brand-blue transition-colors">
-                              {d.name}
-                            </h3>
-                            <p className="text-xs sm:text-sm text-brand-white/70 leading-relaxed">
-                              {d.description}
-                            </p>
-                          </div>
-
-                          {/* Tags format */}
-                          <div className="flex items-center gap-2 text-[11px] text-brand-white/60">
-                            <span className="inline-flex items-center gap-1">
-                              <Users size={13} className="text-brand-blue" />
-                              Cours Adulte
+                          {/* Bouton d'action */}
+                          <div className="pt-5 mt-5 border-t border-brand-white/10 flex items-center justify-between text-xs font-heading font-black uppercase tracking-wider text-brand-blue group-hover:text-brand-white transition-colors">
+                            <span>
+                              {hasSlots
+                                ? `${count} créneau${count > 1 ? "x" : ""} disponible${count > 1 ? "s" : ""}`
+                                : "Aucun créneau disponible"}
                             </span>
-                            <span>•</span>
-                            <span className="inline-flex items-center gap-1">
-                              <Clock size={13} className="text-brand-blue" />
-                              60 min
-                            </span>
+                            {hasSlots && (
+                              <ArrowRight size={16} className="group-hover:translate-x-1.5 transition-transform" />
+                            )}
                           </div>
-                        </div>
-
-                        {/* Bouton d'action */}
-                        <div className="pt-5 mt-5 border-t border-brand-white/10 flex items-center justify-between text-xs font-heading font-black uppercase tracking-wider text-brand-blue group-hover:text-brand-white transition-colors">
-                          <span>
-                            {count > 0 ? `${count} créneau${count > 1 ? "s" : ""} disponible${count > 1 ? "s" : ""}` : "Sélectionner"}
-                          </span>
-                          <ArrowRight size={16} className="group-hover:translate-x-1.5 transition-transform" />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 

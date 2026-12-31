@@ -120,10 +120,10 @@ export default function ClubSection() {
 
             <div className="space-y-4 text-brand-white/80 font-light text-sm sm:text-base leading-relaxed">
               <p>
-                <strong className="text-brand-white font-medium">Striking Camp</strong> est un camp d’entraînement nouvelle génération dédié aux sports de percussion (striking), situé au <strong className="text-brand-white font-medium">268 avenue de la Capelette dans le 10e arrondissement de Marseille</strong>.
+                <strong className="text-brand-white font-medium">Striking Camp</strong> est un club dédié au <strong className="text-brand-white font-medium">Kick Boxing</strong>, à la <strong className="text-brand-white font-medium">Boxe Thaï</strong> et à la <strong className="text-brand-white font-medium">Boxe Anglaise</strong>, situé au <strong className="text-brand-white font-medium">268 avenue de la Capelette dans le 10e arrondissement de Marseille</strong>.
               </p>
               <p>
-                Notre mission est d’accompagner chaque personne dans sa progression, qu’elle souhaite découvrir l’univers des sports de combat, améliorer sa condition physique ou développer ses compétences techniques.
+                Nous proposons des <strong className="text-brand-white font-medium">cours collectifs adultes</strong>, des programmes dédiés aux enfants et parents (<strong className="text-brand-white font-medium">Kid Boxing</strong>) et aux femmes (<strong className="text-brand-white font-medium">Lady Striking</strong>), ainsi que du coaching individuel sur-mesure en Boxe anglaise, Kick Boxing, Boxe Thaï et préparation physique (<strong className="text-brand-white font-medium">Boxing Shred</strong>).
               </p>
               <p>
                 Nous accueillons aussi bien les débutants que les pratiquants confirmés et les combattants qui souhaitent continuer à progresser.
@@ -222,23 +222,23 @@ export default function ClubSection() {
               </div>
             </div>
 
-            {/* Lady Striking */}
+            {/* Programmes dédiés : Kid Boxing & Lady Striking */}
             <div className="bg-[#0c1322] border border-brand-white/10 rounded-2xl p-6 shadow-xl space-y-4 flex flex-col justify-between">
               <div>
                 <span className="text-[10px] font-heading font-bold uppercase tracking-widest text-pink-400 bg-pink-500/10 px-2 py-0.5 rounded-full border border-pink-500/20">
-                  Section 100% Féminine
+                  Programme 100% Féminin · Kick Boxing
                 </span>
                 <h3 className="font-heading text-xl font-bold text-brand-white uppercase tracking-wider mt-2 mb-2">
                   LADY STRIKING (FEMMES)
                 </h3>
                 <p className="text-xs sm:text-sm text-brand-white/75 font-light leading-relaxed">
-                  Un cadre bienveillant et stimulant pour apprendre la boxe et le striking, se défouler au sac et renforcer sa silhouette sans opposition brutale.
+                  Un programme spécifique associé au Kick Boxing pour apprendre les gestes justes, se défouler au sac et renforcer sa silhouette dans un cadre bienveillant et stimulant.
                 </p>
               </div>
               <div className="relative h-40 rounded-xl overflow-hidden border border-brand-white/10">
                 <Image
                   src="/fille.jpg"
-                  alt="Cours de boxe et Lady Striking 100% Femmes à Marseille 13010"
+                  alt="Programme Lady Striking 100% Femmes à Marseille 13010"
                   fill
                   className="object-cover"
                   sizes="(max-width: 768px) 100vw, 33vw"

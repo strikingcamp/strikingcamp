@@ -5,7 +5,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowRight, ChevronRight, CheckCircle2, Shield, Calendar, Users, MapPin } from "lucide-react";
-import { DisciplineDetail, publicDisciplineList } from "@/data/disciplines";
+import {
+  DisciplineDetail,
+  mainDisciplinesList,
+  specificProgramsList,
+} from "@/data/disciplines";
 import TrialBookingModal from "@/components/modals/TrialBookingModal";
 import { trackDisciplineView, trackBookingClick } from "@/lib/analytics";
 import { getTrialPriceFormatted } from "@/lib/trial-pricing";
@@ -21,8 +25,20 @@ export default function DisciplineDetailView({ discipline }: DisciplineDetailVie
     trackDisciplineView(discipline.slug);
   }, [discipline.slug]);
 
-  // Other disciplines for the bottom carousel / navigation
-  const otherDisciplines = publicDisciplineList.filter((d) => d.slug !== discipline.slug);
+  const isPrivatePrestation = discipline.kind === "private_prestation";
+  const isSpecificProgram = discipline.kind === "specific_program";
+
+  // Maillage interne : disciplines principales + programmes spécifiques (hors fiche courante)
+  const otherDisciplines = [
+    ...mainDisciplinesList,
+    ...specificProgramsList,
+  ].filter((d) => d.slug !== discipline.slug);
+
+  const parentCrumb = isPrivatePrestation
+    ? { label: "Coaching individuel", href: "/cours/coaching-prive" }
+    : isSpecificProgram
+    ? { label: "Programmes", href: "/#programmes" }
+    : { label: "Disciplines", href: "/#disciplines" };
 
   return (
     <div className="min-h-screen bg-transparent text-brand-white font-sans">
@@ -34,8 +50,8 @@ export default function DisciplineDetailView({ discipline }: DisciplineDetailVie
             Accueil
           </Link>
           <ChevronRight size={13} className="text-brand-white/50" aria-hidden="true" />
-          <Link href="/#disciplines" className="hover:text-brand-blue transition-colors">
-            Disciplines
+          <Link href={parentCrumb.href} className="hover:text-brand-blue transition-colors">
+            {parentCrumb.label}
           </Link>
           <ChevronRight size={13} className="text-brand-white/50" aria-hidden="true" />
           <span className="text-brand-blue font-semibold">{discipline.title}</span>
@@ -117,24 +133,65 @@ export default function DisciplineDetailView({ discipline }: DisciplineDetailVie
             transition={{ duration: 0.6, delay: 0.4 }}
             className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 mt-8 sm:mt-10"
           >
-            <button
-              type="button"
-              onClick={() => {
-                trackBookingClick("trial_modal", `discipline_hero_${discipline.slug}`);
-                setIsTrialModalOpen(true);
-              }}
-              className="w-full sm:w-auto px-7 sm:px-8 py-3.5 sm:py-4 bg-brand-blue text-brand-black font-heading font-bold text-xs sm:text-sm uppercase tracking-wider hover:bg-brand-white transition-all duration-300 rounded-md text-center shadow-lg shadow-brand-blue/25 hover:shadow-brand-blue/40 cursor-pointer flex items-center justify-center gap-2"
-            >
-              RÉSERVER UN COURS D’ESSAI
-              <ArrowRight size={15} />
-            </button>
-            <Link
-              href="/planning"
-              className="w-full sm:w-auto px-6 sm:px-7 py-3.5 sm:py-4 bg-brand-white/5 border border-brand-white/15 text-brand-white hover:bg-brand-white/10 font-heading font-bold text-xs sm:text-sm uppercase tracking-wider transition-colors duration-300 rounded-md text-center flex items-center justify-center gap-2"
-            >
-              <Calendar size={15} className="text-brand-blue" />
-              VOIR LES CRÉNEAUX
-            </Link>
+            {isPrivatePrestation ? (
+              <>
+                <Link
+                  href="/cours/coaching-prive"
+                  onClick={() =>
+                    trackBookingClick("membership", `discipline_hero_private_${discipline.slug}`)
+                  }
+                  className="w-full sm:w-auto px-7 sm:px-8 py-3.5 sm:py-4 bg-brand-blue text-brand-black font-heading font-bold text-xs sm:text-sm uppercase tracking-wider hover:bg-brand-white transition-all duration-300 rounded-md text-center shadow-lg shadow-brand-blue/25 hover:shadow-brand-blue/40 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  DÉCOUVRIR LE COACHING INDIVIDUEL
+                  <ArrowRight size={15} />
+                </Link>
+                <Link
+                  href="/tarifs#cours-prives"
+                  className="w-full sm:w-auto px-6 sm:px-7 py-3.5 sm:py-4 bg-brand-white/5 border border-brand-white/15 text-brand-white hover:bg-brand-white/10 font-heading font-bold text-xs sm:text-sm uppercase tracking-wider transition-colors duration-300 rounded-md text-center flex items-center justify-center gap-2"
+                >
+                  VOIR LES TARIFS INDIVIDUELS
+                </Link>
+              </>
+            ) : discipline.slug === "kid-boxing" ? (
+              <>
+                <Link
+                  href="/kid-boxing"
+                  onClick={() => trackBookingClick("membership", "discipline_hero_kid_boxing")}
+                  className="w-full sm:w-auto px-7 sm:px-8 py-3.5 sm:py-4 bg-brand-blue text-brand-black font-heading font-bold text-xs sm:text-sm uppercase tracking-wider hover:bg-brand-white transition-all duration-300 rounded-md text-center shadow-lg shadow-brand-blue/25 hover:shadow-brand-blue/40 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  INSCRIRE MA FAMILLE
+                  <ArrowRight size={15} />
+                </Link>
+                <Link
+                  href="/planning"
+                  className="w-full sm:w-auto px-6 sm:px-7 py-3.5 sm:py-4 bg-brand-white/5 border border-brand-white/15 text-brand-white hover:bg-brand-white/10 font-heading font-bold text-xs sm:text-sm uppercase tracking-wider transition-colors duration-300 rounded-md text-center flex items-center justify-center gap-2"
+                >
+                  <Calendar size={15} className="text-brand-blue" />
+                  VOIR LES CRÉNEAUX
+                </Link>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    trackBookingClick("trial_modal", `discipline_hero_${discipline.slug}`);
+                    setIsTrialModalOpen(true);
+                  }}
+                  className="w-full sm:w-auto px-7 sm:px-8 py-3.5 sm:py-4 bg-brand-blue text-brand-black font-heading font-bold text-xs sm:text-sm uppercase tracking-wider hover:bg-brand-white transition-all duration-300 rounded-md text-center shadow-lg shadow-brand-blue/25 hover:shadow-brand-blue/40 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  RÉSERVER UN COURS D’ESSAI
+                  <ArrowRight size={15} />
+                </button>
+                <Link
+                  href="/planning"
+                  className="w-full sm:w-auto px-6 sm:px-7 py-3.5 sm:py-4 bg-brand-white/5 border border-brand-white/15 text-brand-white hover:bg-brand-white/10 font-heading font-bold text-xs sm:text-sm uppercase tracking-wider transition-colors duration-300 rounded-md text-center flex items-center justify-center gap-2"
+                >
+                  <Calendar size={15} className="text-brand-blue" />
+                  VOIR LES CRÉNEAUX
+                </Link>
+              </>
+            )}
           </motion.div>
 
         </div>
@@ -143,10 +200,23 @@ export default function DisciplineDetailView({ discipline }: DisciplineDetailVie
       {/* 3. Section Présentation Complète */}
       <section className="py-12 sm:py-16 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="p-8 sm:p-12 rounded-3xl bg-gradient-to-br from-[#0c1626] via-[#0e192c] to-[#070c16] border border-brand-blue/20 shadow-2xl space-y-6">
+          {isPrivatePrestation && (
+            <div className="p-4 rounded-2xl bg-brand-blue/10 border border-brand-blue/30 text-xs sm:text-sm text-brand-white/90 leading-relaxed">
+              <strong className="text-brand-blue uppercase font-heading tracking-wider block mb-1">
+                Prestation exclusive en Coaching Individuel
+              </strong>
+              La Boxe anglaise n&apos;est pas proposée en cours collectif au Striking Camp : elle est enseignée exclusivement en séances individuelles 1-on-1 avec le coach Mahfoud (aux côtés du Kick Boxing, de la Boxe Thaï et de la préparation physique Boxing Shred).
+            </div>
+          )}
+
           <div className="flex items-center gap-3">
             <div className="w-2.5 h-2.5 rounded-full bg-brand-blue shadow-[0_0_8px_rgba(47,174,224,0.8)]" />
             <h2 className="font-heading text-2xl sm:text-3xl font-black text-brand-white uppercase tracking-wider">
-              PRÉSENTATION DE LA DISCIPLINE
+              {isPrivatePrestation
+                ? "PRÉSENTATION DE LA PRESTATION"
+                : isSpecificProgram
+                ? "PRÉSENTATION DU PROGRAMME"
+                : "PRÉSENTATION DE LA DISCIPLINE"}
             </h2>
           </div>
 
@@ -244,18 +314,18 @@ export default function DisciplineDetailView({ discipline }: DisciplineDetailVie
         </div>
       </section>
 
-      {/* 5. Navigation vers les autres disciplines */}
+      {/* 5. Navigation vers les disciplines principales & programmes spécifiques */}
       <section className="py-12 sm:py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-brand-white/10">
         <div className="text-center max-w-2xl mx-auto mb-10">
           <h2 className="font-heading text-2xl sm:text-3xl font-black text-brand-white uppercase tracking-wider">
-            DÉCOUVRIR NOS <span className="text-brand-blue">AUTRES DISCIPLINES</span>
+            DÉCOUVRIR NOS <span className="text-brand-blue">DISCIPLINES &amp; PROGRAMMES</span>
           </h2>
           <p className="mt-2 text-xs sm:text-sm text-brand-white/60 font-light">
-            Développez une pratique martiale complète au Striking Camp Marseille.
+            Kick Boxing, Boxe Thaï et Boxe Anglaise en cours collectifs adultes, ainsi que nos programmes dédiés Enfants et Femmes.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           {otherDisciplines.map((item) => (
             <Link
               key={item.slug}
@@ -285,39 +355,91 @@ export default function DisciplineDetailView({ discipline }: DisciplineDetailVie
         </div>
       </section>
 
-      {/* 6. Grand CTA de Réservation Cours d'Essai */}
+      {/* 6. Grand CTA */}
       <section className="py-16 sm:py-24 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="relative rounded-3xl bg-gradient-to-br from-[#0c1626] via-[#101e35] to-[#070c16] border border-brand-blue/30 p-8 sm:p-14 text-center shadow-[0_0_50px_rgba(47,174,224,0.15)] overflow-hidden space-y-6">
           <div className="inline-flex items-center px-3.5 py-1.5 bg-brand-blue/10 border border-brand-blue/20 rounded-full text-brand-blue text-xs font-semibold uppercase tracking-widest">
-            Première Séance • {getTrialPriceFormatted("small_group")}
+            {isPrivatePrestation
+              ? `Coaching Individuel • Essai ${getTrialPriceFormatted("private")}`
+              : `Première Séance • ${getTrialPriceFormatted("small_group")}`}
           </div>
 
           <h2 className="font-heading text-3xl sm:text-4xl md:text-5xl font-black text-brand-white uppercase tracking-tight">
-            PRÊT À TESTER LA <span className="text-brand-blue">{discipline.title}</span> ?
+            {isPrivatePrestation ? (
+              <>
+                PRÊT POUR LE COACHING <span className="text-brand-blue">{discipline.title}</span> ?
+              </>
+            ) : (
+              <>
+                PRÊT À TESTER <span className="text-brand-blue">{discipline.title}</span> ?
+              </>
+            )}
           </h2>
 
           <p className="text-brand-white/70 font-light text-sm sm:text-base leading-relaxed max-w-xl mx-auto">
-            Venez découvrir notre club au 268 avenue de la Capelette (13010 Marseille) et profitez d&apos;une première séance d&apos;entraînement encadrée par le coach.
+            {isPrivatePrestation
+              ? "Découvrez nos formules de coaching individuel au 268 avenue de la Capelette (13010 Marseille) : Boxe anglaise, Kick Boxing, Boxe Thaï et préparation physique Boxing Shred."
+              : "Venez découvrir notre club au 268 avenue de la Capelette (13010 Marseille) et profitez d'une première séance encadrée par le coach."}
           </p>
 
           <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
-            <button
-              type="button"
-              onClick={() => {
-                trackBookingClick("trial_modal", `discipline_bottom_${discipline.slug}`);
-                setIsTrialModalOpen(true);
-              }}
-              className="w-full sm:w-auto px-8 py-4 bg-brand-blue text-brand-black font-heading font-bold text-xs sm:text-sm uppercase tracking-wider rounded-md hover:bg-brand-white transition-all shadow-lg shadow-brand-blue/30 cursor-pointer flex items-center justify-center gap-2"
-            >
-              RÉSERVER MON COURS D’ESSAI
-              <ArrowRight size={16} />
-            </button>
-            <Link
-              href="/tarifs"
-              className="w-full sm:w-auto px-7 py-4 bg-brand-white/5 text-brand-white font-heading font-bold text-xs sm:text-sm uppercase tracking-wider rounded-md border border-brand-white/10 hover:bg-brand-white/10 transition-colors"
-            >
-              VOIR LES FORMULES
-            </Link>
+            {isPrivatePrestation ? (
+              <>
+                <Link
+                  href="/cours/coaching-prive"
+                  onClick={() =>
+                    trackBookingClick("membership", `discipline_bottom_private_${discipline.slug}`)
+                  }
+                  className="w-full sm:w-auto px-8 py-4 bg-brand-blue text-brand-black font-heading font-bold text-xs sm:text-sm uppercase tracking-wider rounded-md hover:bg-brand-white transition-all shadow-lg shadow-brand-blue/30 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  DÉCOUVRIR LE COACHING INDIVIDUEL
+                  <ArrowRight size={16} />
+                </Link>
+                <Link
+                  href="/tarifs#cours-prives"
+                  className="w-full sm:w-auto px-7 py-4 bg-brand-white/5 text-brand-white font-heading font-bold text-xs sm:text-sm uppercase tracking-wider rounded-md border border-brand-white/10 hover:bg-brand-white/10 transition-colors"
+                >
+                  VOIR LES TARIFS INDIVIDUELS
+                </Link>
+              </>
+            ) : discipline.slug === "kid-boxing" ? (
+              <>
+                <Link
+                  href="/kid-boxing"
+                  onClick={() => trackBookingClick("membership", "discipline_bottom_kid_boxing")}
+                  className="w-full sm:w-auto px-8 py-4 bg-brand-blue text-brand-black font-heading font-bold text-xs sm:text-sm uppercase tracking-wider rounded-md hover:bg-brand-white transition-all shadow-lg shadow-brand-blue/30 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  INSCRIRE MA FAMILLE
+                  <ArrowRight size={16} />
+                </Link>
+                <Link
+                  href="/tarifs"
+                  className="w-full sm:w-auto px-7 py-4 bg-brand-white/5 text-brand-white font-heading font-bold text-xs sm:text-sm uppercase tracking-wider rounded-md border border-brand-white/10 hover:bg-brand-white/10 transition-colors"
+                >
+                  VOIR LES FORMULES
+                </Link>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    trackBookingClick("trial_modal", `discipline_bottom_${discipline.slug}`);
+                    setIsTrialModalOpen(true);
+                  }}
+                  className="w-full sm:w-auto px-8 py-4 bg-brand-blue text-brand-black font-heading font-bold text-xs sm:text-sm uppercase tracking-wider rounded-md hover:bg-brand-white transition-all shadow-lg shadow-brand-blue/30 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  RÉSERVER MON COURS D’ESSAI
+                  <ArrowRight size={16} />
+                </button>
+                <Link
+                  href="/tarifs"
+                  className="w-full sm:w-auto px-7 py-4 bg-brand-white/5 text-brand-white font-heading font-bold text-xs sm:text-sm uppercase tracking-wider rounded-md border border-brand-white/10 hover:bg-brand-white/10 transition-colors"
+                >
+                  VOIR LES FORMULES
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </section>

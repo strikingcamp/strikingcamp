@@ -13,6 +13,15 @@ const cspHeader = `
 `.replace(/\s{2,}/g, " ").trim();
 
 const nextConfig: NextConfig = {
+  async redirects() {
+    return [
+      {
+        source: "/disciplines/striking",
+        destination: "/disciplines/kick-boxing",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {

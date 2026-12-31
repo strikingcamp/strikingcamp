@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -12,7 +12,7 @@ import {
   Check,
   Pencil,
   X,
-  Zap,
+  ArrowRight,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -25,6 +25,26 @@ import {
   updateMyPendingMembershipRequest,
   submitPackRequest,
 } from "@/lib/supabase/membership-requests";
+import {
+  formatPlanPriceEuros,
+  getPlanDisplayBadge,
+  getPlanDisplayDescription,
+  getPlanDisplayFeatures,
+  isLegacyKidBoxingPlan,
+  isPublicCreditPack,
+  mergePackWithPublicPlan,
+  normalizePublicPlanRow,
+  type ResolvedSessionPack,
+} from "@/lib/plans-public";
+import {
+  KID_BOXING_FORMULAS,
+  formatKidBoxingEuros,
+} from "@/lib/kid-boxing/pricing";
+import {
+  extractKidBoxingDynamicSlots,
+  fetchActiveScheduleTemplates,
+  type DynamicKidBoxingSlot,
+} from "@/lib/supabase/dynamic-schedule";
 import { useMember } from "@/components/membre/MemberContext";
 import { cn } from "@/lib/utils";
 
@@ -39,13 +59,14 @@ export default function MembershipOnboardingView() {
   } = useMember();
 
   const [plans, setPlans] = useState<MembershipPlanOption[]>([]);
+  const [activePack10, setActivePack10] = useState<ResolvedSessionPack | null>(null);
   const [latestRequest, setLatestRequest] = useState<MembershipRequestItem | null>(null);
+  const [dynamicKidSlots, setDynamicKidSlots] = useState<DynamicKidBoxingSlot[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   // Formulaire de sélection
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [selectedDiscipline, setSelectedDiscipline] = useState<string>("Kick Boxing");
-  const [birthDate, setBirthDate] = useState<string>("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [memberNotes, setMemberNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -59,22 +80,35 @@ export default function MembershipOnboardingView() {
     "Kick Boxing",
     "Boxe Thaï",
     "Boxe anglaise",
-    "Striking",
     "Lady Striking",
-    "Boxing Bag",
-    "KB Shred",
   ];
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [plansList, req] = await Promise.all([
+      const [plansList, req, templatesRes] = await Promise.all([
         getAvailablePlansForMembership(supabase),
         getMyLatestMembershipRequest(supabase),
+        fetchActiveScheduleTemplates(supabase, { type: "small_group" }),
       ]);
+
+      setDynamicKidSlots(
+        templatesRes.ok ? extractKidBoxingDynamicSlots(templatesRes.templates) : []
+      );
+
+      const normalizedAll = plansList.map((p) =>
+        normalizePublicPlanRow(p as unknown as Record<string, unknown>)
+      );
+      setActivePack10(mergePackWithPublicPlan("pack_10_small_group", normalizedAll));
+
+      // Exclure les packs de crédits, les formules découverte ponctuelles,
+      // les formules free/collective et l'ancienne ligne kid_boxing_season (gérée sur /kid-boxing)
       const classicPlans = plansList.filter(
         (p) =>
-          p.tier !== "credit_pack" &&
+          !isPublicCreditPack(p) &&
+          !isLegacyKidBoxingPlan(p) &&
+          p.type !== "collective" &&
+          p.tier !== "free" &&
           (p.tier !== "discovery_pass" || p.code === "discovery_monthly") &&
           !p.code?.startsWith("decouverte_")
       );
@@ -88,8 +122,19 @@ export default function MembershipOnboardingView() {
           requestedPlanCode = urlParams.get("plan");
         }
 
-        if (requestedPlanCode === "lady_striking_annual" || requestedPlanCode?.includes("lady")) {
-          const essentialPlan = classicPlans.find((p) => p.code === "adult_essential") || classicPlans[0];
+        if (
+          requestedPlanCode === "kid_boxing_season" ||
+          requestedPlanCode === "kid_boxing"
+        ) {
+          setCategoryFilter("kid");
+          setSelectedPlanId(null);
+        } else if (
+          requestedPlanCode === "lady_striking_annual" ||
+          requestedPlanCode?.includes("lady")
+        ) {
+          const essentialPlan =
+            classicPlans.find((p) => p.code === "adult_essential") ||
+            classicPlans[0];
           setSelectedPlanId(essentialPlan.id);
           setSelectedDiscipline("Lady Striking");
         } else if (requestedPlanCode) {
@@ -159,12 +204,6 @@ export default function MembershipOnboardingView() {
     const currentPlan = plans.find((p) => p.id === selectedPlanId);
     const commitment: CommitmentType = (currentPlan?.commitment as CommitmentType) || "annual";
     const isEssential = currentPlan?.code === "adult_essential" || currentPlan?.name?.toLowerCase().includes("essentiel");
-    const isKid = currentPlan?.code === "kid_boxing_season" || currentPlan?.name?.toLowerCase().includes("kid");
-
-    if (isKid && !birthDate) {
-      setErrorMessage("Veuillez renseigner la date de naissance pour l'inscription Kid Boxing.");
-      return;
-    }
 
     setIsSubmitting(true);
     setErrorMessage(null);
@@ -192,7 +231,6 @@ export default function MembershipOnboardingView() {
         planId: selectedPlanId,
         commitmentType: commitment,
         selectedDiscipline: isEssential ? selectedDiscipline : undefined,
-        birthDate: isKid ? birthDate : undefined,
         memberNotes: memberNotes.trim() || undefined,
       });
 
@@ -208,34 +246,54 @@ export default function MembershipOnboardingView() {
   };
 
   const handleOrderPack10 = async () => {
+    if (!activePack10) {
+      setErrorMessage("Ce pack n'est pas disponible actuellement.");
+      return;
+    }
     setIsSubmitting(true);
     setErrorMessage(null);
     setSuccessMessage(null);
 
     try {
       const res = await submitPackRequest(supabase, {
-        planCode: "pack_10_small_group",
+        planCode: activePack10.planCode,
         memberNotes: memberNotes.trim() || undefined,
       });
 
       if (res.success) {
-        setSuccessMessage(res.message || "Votre demande pour le Pack 10 séances a été transmise avec succès.");
+        setSuccessMessage(
+          res.message ||
+            `Votre demande pour le ${activePack10.name} a été transmise avec succès.`
+        );
         await loadData();
         await refreshMemberData();
       } else {
         setErrorMessage(res.error || "Impossible de commander le pack.");
       }
-    } catch (err: any) {
-      setErrorMessage(err.message || "Erreur lors de la commande du pack.");
+    } catch (err: unknown) {
+      setErrorMessage((err as Error).message || "Erreur lors de la commande du pack.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const kidFormulas = useMemo(
+    () => [
+      {
+        ...KID_BOXING_FORMULAS.child_only,
+        publicName: "Enfant seul",
+      },
+      {
+        ...KID_BOXING_FORMULAS.parent_child,
+        publicName: "Parent + Enfants",
+      },
+    ],
+    []
+  );
 
   // Filtrer les formules selon les services actifs et la catégorie sélectionnée
   const filteredPlans = plans.filter((p) => {
-    if (p.tier === "credit_pack") return false;
+    if (isPublicCreditPack(p) || isLegacyKidBoxingPlan(p)) return false;
     if (p.type === "private" && !isPrivateEnabled) return false;
     if (p.type === "small_group" && !isSmallGroupEnabled) return false;
 
@@ -246,9 +304,6 @@ export default function MembershipOnboardingView() {
         p.code === "discovery_monthly" ||
         (p.type === "small_group" && !p.code?.includes("kid"))
       );
-    }
-    if (categoryFilter === "kid") {
-      return p.code === "kid_boxing_season" || p.name.toLowerCase().includes("kid");
     }
     if (categoryFilter === "private") {
       return p.type === "private";
@@ -534,18 +589,20 @@ export default function MembershipOnboardingView() {
           >
             Cours Individuels
           </button>
-          <button
-            type="button"
-            onClick={() => setCategoryFilter("packs")}
-            className={cn(
-              "px-4 py-2 rounded-xl text-xs font-heading font-black uppercase tracking-wider transition-all cursor-pointer",
-              categoryFilter === "packs"
-                ? "bg-brand-blue text-brand-black font-black shadow-md shadow-brand-blue/20"
-                : "bg-brand-white/5 text-brand-white/60 hover:text-brand-white"
-            )}
-          >
-            Packs de Séances
-          </button>
+          {activePack10 && (
+            <button
+              type="button"
+              onClick={() => setCategoryFilter("packs")}
+              className={cn(
+                "px-4 py-2 rounded-xl text-xs font-heading font-black uppercase tracking-wider transition-all cursor-pointer",
+                categoryFilter === "packs"
+                  ? "bg-brand-blue text-brand-black font-black shadow-md shadow-brand-blue/20"
+                  : "bg-brand-white/5 text-brand-white/60 hover:text-brand-white"
+              )}
+            >
+              Packs de Séances
+            </button>
+          )}
         </div>
       </div>
 
@@ -564,60 +621,119 @@ export default function MembershipOnboardingView() {
         </div>
       )}
 
-      {/* VUE PACKS DE SÉANCES (SI FILTRE PACKS SÉLECTIONNÉ) */}
-      {categoryFilter === "packs" ? (
+      {/* VUE KID BOXING : REDIRECTION VERS LE PARCOURS OFFICIEL /kid-boxing */}
+      {categoryFilter === "kid" ? (
+        <div className="space-y-6">
+          <div className="rounded-3xl bg-gradient-to-b from-[#101c34] to-[#080e1b] border border-brand-blue/40 p-6 sm:p-9 shadow-2xl space-y-6">
+            <div className="space-y-2 border-b border-brand-white/10 pb-5">
+              <span className="px-3 py-1 rounded-full bg-brand-blue/20 text-brand-blue text-xs font-heading font-bold uppercase tracking-wider border border-brand-blue/30 inline-block">
+                Parent &amp; Kid Boxing • Saison 2026/2027
+              </span>
+              <h3 className="text-2xl font-heading font-black uppercase text-brand-white">
+                Inscription familiale dédiée
+              </h3>
+              <p className="text-xs text-brand-white/75 max-w-2xl leading-relaxed">
+                Les inscriptions Kid Boxing s&apos;effectuent depuis notre
+                parcours familial simplifié (un seul dossier par famille,
+                paiement en 1, 2 ou 3 fois sans frais).
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {kidFormulas.map((formula) => (
+                <div
+                  key={formula.code}
+                  className="rounded-2xl bg-[#0a1120] border border-brand-white/10 p-5 space-y-2"
+                >
+                  <p className="text-xs font-heading font-black uppercase text-brand-blue">
+                    {formula.publicName}
+                  </p>
+                  <p className="text-2xl font-heading font-black text-brand-white">
+                    {formatKidBoxingEuros(formula.basePriceCents)}{" "}
+                    <span className="text-xs font-normal text-brand-white/60">
+                      / saison
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-brand-white/70 leading-relaxed">
+                    {formula.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pt-2 border-t border-brand-white/10">
+              <div className="text-xs text-brand-white/70 space-y-1">
+                {dynamicKidSlots.length > 0 ? (
+                  dynamicKidSlots.map((slot) => (
+                    <p key={slot.id}>• {slot.fullLabel}</p>
+                  ))
+                ) : (
+                  <p>Créneaux synchronisés en temps réel sur la page Planning.</p>
+                )}
+              </div>
+              <Link
+                href="/kid-boxing"
+                className="w-full sm:w-auto px-7 py-3.5 bg-brand-blue hover:bg-brand-white text-brand-black font-heading font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-brand-blue/20 flex items-center justify-center gap-2 shrink-0"
+              >
+                <span>Accéder à l&apos;inscription Kid Boxing</span>
+                <ArrowRight size={15} />
+              </Link>
+            </div>
+          </div>
+        </div>
+      ) : categoryFilter === "packs" && activePack10 ? (
+        /* VUE PACKS DE SÉANCES (UNIQUEMENT SI ACTIF DANS public.plans) */
         <div className="space-y-6">
           <div className="rounded-3xl bg-gradient-to-b from-[#101c34] to-[#080e1b] border border-brand-blue/40 p-6 sm:p-9 shadow-2xl space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-brand-white/10 pb-6">
               <div>
-                <div className="flex items-center gap-2 mb-1">
+                <div className="flex items-center gap-2 mb-1 flex-wrap">
                   <span className="px-3 py-1 rounded-full bg-brand-blue/20 text-brand-blue text-xs font-heading font-bold uppercase tracking-wider border border-brand-blue/30">
-                    Achat Unique • Sans Engagement
+                    {activePack10.badgeText}
                   </span>
                   <span className="text-xs text-brand-white/60">
-                    Valable 3 mois (90 jours)
+                    {activePack10.validityMonths
+                      ? `Valable ${activePack10.validityMonths} mois`
+                      : `Valable ${activePack10.validityDays || 30} jours`}
                   </span>
                 </div>
                 <h3 className="text-2xl font-heading font-black uppercase text-brand-white">
-                  Pack 10 séances — Cours Adultes
+                  {activePack10.name}
                 </h3>
                 <p className="text-xs text-brand-white/70 mt-1 max-w-xl">
-                  Accès à toutes les disciplines de cours collectifs en groupe réduit. Achetez et rechargez selon votre rythme.
+                  {activePack10.description}
                 </p>
               </div>
 
               <div className="sm:text-right shrink-0">
                 <span className="text-3xl sm:text-4xl font-heading font-black text-brand-white">
-                  180 €
+                  {formatPlanPriceEuros(activePack10.priceCents)} €
                 </span>
-                <p className="text-[11px] text-brand-blue font-bold uppercase">
-                  soit 18 € / séance
-                </p>
+                {activePack10.pricePerSessionEuros !== null && (
+                  <p className="text-[11px] text-brand-blue font-bold uppercase">
+                    soit{" "}
+                    {activePack10.pricePerSessionEuros.toLocaleString("fr-FR", {
+                      minimumFractionDigits: 0,
+                      maximumFractionDigits: 2,
+                    })}{" "}
+                    € / séance
+                  </p>
+                )}
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-brand-white/85">
-              <div className="flex items-center gap-2">
-                <Check size={14} className="text-brand-blue shrink-0" />
-                <span>10 crédits Cours Adultes</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Check size={14} className="text-brand-blue shrink-0" />
-                <span>Validité 90 jours à compter de l&apos;activation</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Check size={14} className="text-brand-blue shrink-0" />
-                <span>Accès à toutes les disciplines adultes</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Check size={14} className="text-brand-blue shrink-0" />
-                <span>Parking privé inclus</span>
-              </div>
+              {activePack10.features.map((feat, idx) => (
+                <div key={`onboarding-pack10-${idx}`} className="flex items-center gap-2">
+                  <Check size={14} className="text-brand-blue shrink-0" />
+                  <span>{feat}</span>
+                </div>
+              ))}
             </div>
 
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-brand-white/10">
               <p className="text-[11px] text-brand-white/50">
-                Les crédits sont crédités dès validation par le club. Renouvelable librement à tout moment.
+                Les crédits sont activés dès validation par le club. Renouvelable librement à tout moment.
               </p>
               <button
                 type="button"
@@ -632,7 +748,9 @@ export default function MembershipOnboardingView() {
                   </>
                 ) : (
                   <>
-                    <span>Commander le Pack 10 (180 €)</span>
+                    <span>
+                      Choisir cette formule ({formatPlanPriceEuros(activePack10.priceCents)} €)
+                    </span>
                     <ChevronRight size={16} />
                   </>
                 )}
@@ -645,13 +763,16 @@ export default function MembershipOnboardingView() {
         <form onSubmit={handleSubmit} className="space-y-8">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {filteredPlans.map((plan) => {
+              const normalizedPlan = normalizePublicPlanRow(
+                plan as unknown as Record<string, unknown>
+              );
               const isSelected = selectedPlanId === plan.id;
-              const isMonthlyNoCommitment = plan.code === "discovery_monthly" || plan.tier === "adult_monthly";
+              const isMonthlyNoCommitment =
+                plan.code === "discovery_monthly" || plan.tier === "adult_monthly";
               const isPriv = plan.allows_private || plan.type === "private";
-              const isAllAccess = plan.code === "adult_all_access";
-              const isEssential = plan.code === "adult_essential";
-              const isLady = plan.code === "lady_striking_annual" || plan.name.toLowerCase().includes("lady");
-              const isKid = plan.code === "kid_boxing_season" || plan.name.toLowerCase().includes("kid");
+              const isLady =
+                plan.code === "lady_striking_annual" ||
+                plan.name.toLowerCase().includes("lady");
 
               let periodLabel = "/ AN";
               let commitmentLabel = "ENGAGEMENT ANNUEL";
@@ -661,11 +782,18 @@ export default function MembershipOnboardingView() {
                 commitmentLabel = "SANS ENGAGEMENT (30 JOURS)";
               } else if (isPriv) {
                 periodLabel = "/ MOIS";
-                commitmentLabel = plan.commitment === "annual" ? "ENGAGEMENT ANNUEL" : "ENGAGEMENT MENSUEL";
-              } else if (isKid) {
-                periodLabel = "/ SAISON";
-                commitmentLabel = "SAISON";
+                commitmentLabel =
+                  plan.commitment === "annual"
+                    ? "ENGAGEMENT ANNUEL"
+                    : "ENGAGEMENT MENSUEL";
+              } else if (plan.commitment === "monthly") {
+                periodLabel = "/ MOIS";
+                commitmentLabel = "ENGAGEMENT MENSUEL";
               }
+
+              const badgeText = getPlanDisplayBadge(normalizedPlan);
+              const description = getPlanDisplayDescription(normalizedPlan);
+              const features = getPlanDisplayFeatures(normalizedPlan);
 
               return (
                 <div
@@ -689,155 +817,67 @@ export default function MembershipOnboardingView() {
 
                   <div className="space-y-4">
                     {/* Catégorie & Nom */}
-                    <div>
-                      <span className="text-[10px] font-heading font-black uppercase tracking-wider text-brand-white/40 block mb-1">
-                        {isPriv
-                          ? "Cours Individuels"
-                          : isLady
-                          ? "Section 100% Féminine"
-                          : isKid
-                          ? "Enfants (5–13 ans)"
-                          : isMonthlyNoCommitment
-                          ? "Formule Mensuelle Sans Engagement"
-                          : "Cours Adultes"}
-                      </span>
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap pr-8">
+                        <span className="text-[10px] font-heading font-black uppercase tracking-wider text-brand-white/40">
+                          {isPriv
+                            ? "Cours Individuels"
+                            : isLady
+                            ? "Section 100% Féminine"
+                            : isMonthlyNoCommitment
+                            ? "Formule Mensuelle Sans Engagement"
+                            : "Cours Adultes"}
+                        </span>
+                        {badgeText && (
+                          <span className="px-2 py-0.5 rounded-full bg-brand-blue/15 border border-brand-blue/25 text-brand-blue text-[10px] font-heading font-bold uppercase tracking-wider">
+                            {badgeText}
+                          </span>
+                        )}
+                      </div>
                       <h3 className="text-lg font-heading font-black uppercase tracking-wider text-brand-white">
                         {plan.name}
                       </h3>
+                      <p className="text-xs text-brand-white/70 leading-relaxed">
+                        {description}
+                      </p>
                     </div>
 
                     {/* Prix & Engagement */}
-                    <div className="pt-2 flex items-baseline gap-1.5 flex-wrap">
-                      <span className="text-3xl font-heading font-black text-brand-white">
-                        {(plan.price_cents / 100).toFixed(0)} €
-                      </span>
-                      <span className="text-xs text-brand-white/75 font-heading uppercase font-bold">
-                        {periodLabel}
-                      </span>
-                      <span className="text-[11px] text-brand-blue font-semibold ml-2 block sm:inline">
-                        • {commitmentLabel}
-                      </span>
+                    <div className="pt-2 space-y-2">
+                      <div className="flex items-baseline gap-1.5 flex-wrap">
+                        <span className="text-3xl font-heading font-black text-brand-white">
+                          {formatPlanPriceEuros(plan.price_cents)} €
+                        </span>
+                        <span className="text-xs text-brand-white/75 font-heading uppercase font-bold">
+                          {periodLabel}
+                        </span>
+                        <span className="text-[11px] text-brand-blue font-semibold ml-2 block sm:inline">
+                          • {commitmentLabel}
+                        </span>
+                      </div>
+                      {plan.commitment === "annual" && !isMonthlyNoCommitment ? (
+                        <div className="inline-flex items-center px-2.5 py-1 rounded-md bg-brand-white/5 border border-brand-white/15 text-[11px] font-heading font-bold uppercase tracking-wider text-brand-white/75">
+                          + 60 € de frais de dossier (hors abonnement)
+                        </div>
+                      ) : (
+                        <div className="inline-flex items-center px-2.5 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-heading font-bold uppercase tracking-wider text-emerald-300">
+                          Aucun frais de dossier
+                        </div>
+                      )}
                     </div>
 
-                    {/* Inclusions conformes */}
+                    {/* Inclusions issues de public.plans */}
                     <div className="space-y-2 pt-3 border-t border-brand-white/5 text-xs text-brand-white/85">
                       <p className="text-[11px] font-heading font-bold uppercase tracking-wider text-brand-blue mb-1">
                         INCLUS DANS VOTRE FORMULE :
                       </p>
 
-                      {isMonthlyNoCommitment && (
-                        <>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>Accès illimité aux séances Cours Adulte</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>Toutes disciplines adultes incluses</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>Renouvelable chaque mois sans engagement</span>
-                          </div>
-                        </>
-                      )}
-
-                      {isEssential && (
-                        <>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>Une discipline au choix</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>Suivi technique personnalisé en groupe réduit</span>
-                          </div>
-                        </>
-                      )}
-
-                      {isAllAccess && (
-                        <>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>Accès illimité aux séances Cours Adulte</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>Suivi technique personnalisé en groupe réduit</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>Toutes disciplines incluses</span>
-                          </div>
-                        </>
-                      )}
-
-                      {isLady && (
-                        <>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-pink-400 shrink-0" />
-                            <span>Accès aux créneaux Lady Striking</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-pink-400 shrink-0" />
-                            <span>Coaching et suivi personnalisé</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-pink-400 shrink-0" />
-                            <span>Boxe, kick boxing, boxe thaï — tous niveaux (débutantes à confirmées)</span>
-                          </div>
-                        </>
-                      )}
-
-                      {isKid && (
-                        <>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>Accès aux créneaux dédiés 5–8 ans ou 9–13 ans</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>Motricité, coordination, discipline et respect</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>Encadrement pédagogique adapté</span>
-                          </div>
-                        </>
-                      )}
-
-                      {isPriv && (
-                        <>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>12 séances individuelles par mois</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>Suivi technique sur-mesure avec le coach</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Check size={14} className="text-brand-blue shrink-0" />
-                            <span>Accès illimité aux séances Cours Adultes</span>
-                          </div>
-                        </>
-                      )}
-
-                      {/* Inclusions communes obligatoires */}
-                      <div className="flex items-center gap-2">
-                        <Check size={14} className="text-brand-blue shrink-0" />
-                        <span>Parking privé inclus</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Check size={14} className="text-brand-blue shrink-0" />
-                        <span>Accès aux événements (stages)</span>
-                      </div>
-                      {!isMonthlyNoCommitment && (
-                        <div className="flex items-center gap-2">
+                      {features.map((feat, idx) => (
+                        <div key={`${plan.id}-feat-${idx}`} className="flex items-center gap-2">
                           <Check size={14} className="text-brand-blue shrink-0" />
-                          <span>Frais d&apos;adhésion : 90 €</span>
+                          <span>{feat}</span>
                         </div>
-                      )}
+                      ))}
                     </div>
                   </div>
 
@@ -862,8 +902,9 @@ export default function MembershipOnboardingView() {
           {/* Options spécifiques selon la formule sélectionnée */}
           {(() => {
             const activeSelectedPlan = plans.find((p) => p.id === selectedPlanId);
-            const isEssentialSelected = activeSelectedPlan?.code === "adult_essential" || activeSelectedPlan?.name?.toLowerCase().includes("essentiel");
-            const isKidSelected = activeSelectedPlan?.code === "kid_boxing_season" || activeSelectedPlan?.name?.toLowerCase().includes("kid");
+            const isEssentialSelected =
+              activeSelectedPlan?.code === "adult_essential" ||
+              activeSelectedPlan?.name?.toLowerCase().includes("essentiel");
 
             if (isEssentialSelected) {
               return (
@@ -905,40 +946,53 @@ export default function MembershipOnboardingView() {
               );
             }
 
-            if (isKidSelected) {
-              return (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="bg-gradient-to-r from-[#11223f] to-[#0a1120] border border-brand-blue/30 rounded-3xl p-6 sm:p-8 space-y-4 shadow-xl"
-                >
-                  <div className="flex items-center gap-2">
-                    <div className="w-2.5 h-2.5 rounded-full bg-brand-blue animate-pulse" />
-                    <h4 className="text-sm font-heading font-black uppercase tracking-wider text-brand-white">
-                      Date de naissance de l&apos;enfant (Kid Boxing)
-                    </h4>
-                  </div>
-                  <p className="text-xs text-brand-white/70 leading-relaxed">
-                    Indiquez la date de naissance pour attribuer le groupe d&apos;âge approprié (5–8 ans ou 9–13 ans) et sécuriser les créneaux autorisés.
-                  </p>
-                  <div className="max-w-xs pt-1">
-                    <input
-                      type="date"
-                      required
-                      value={birthDate}
-                      onChange={(e) => setBirthDate(e.target.value)}
-                      className="w-full bg-[#0a1120] border border-brand-white/15 rounded-xl p-3 text-xs text-brand-white focus:border-brand-blue outline-none"
-                    />
-                  </div>
-                </motion.div>
-              );
-            }
-
             return null;
           })()}
 
           {/* Section Notes Optionnelles & Bouton de Validation */}
           <div className="bg-[#0f172a] border border-brand-white/10 rounded-3xl p-6 sm:p-8 space-y-5 shadow-xl">
+            {(() => {
+              const selectedPlan = plans.find((p) => p.id === selectedPlanId);
+              if (!selectedPlan) return null;
+              const isSelectedMonthlyNoCommit =
+                selectedPlan.code === "discovery_monthly" ||
+                selectedPlan.tier === "adult_monthly";
+              const isSelectedAnnual =
+                selectedPlan.commitment === "annual" && !isSelectedMonthlyNoCommit;
+              const isSelectedPriv =
+                selectedPlan.allows_private || selectedPlan.type === "private";
+              const selectedSuffix =
+                isSelectedMonthlyNoCommit || isSelectedPriv || selectedPlan.commitment === "monthly"
+                  ? "/ mois"
+                  : "/ saison";
+
+              return (
+                <div className="rounded-2xl bg-[#0a1120] border border-brand-white/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div>
+                    <p className="text-[10px] font-heading font-bold uppercase tracking-wider text-brand-white/50">
+                      Récapitulatif de votre demande
+                    </p>
+                    <p className="text-sm font-heading font-black uppercase text-brand-white mt-0.5">
+                      {selectedPlan.name}
+                    </p>
+                  </div>
+                  <div className="sm:text-right space-y-1">
+                    <p className="text-base font-heading font-black text-brand-blue">
+                      Abonnement : {formatPlanPriceEuros(selectedPlan.price_cents)} €{" "}
+                      <span className="text-[11px] uppercase text-brand-white/60">
+                        {selectedSuffix}
+                      </span>
+                    </p>
+                    <p className="text-[11px] font-semibold text-brand-white/75">
+                      {isSelectedAnnual
+                        ? "Frais de dossier (engagement annuel) : 60 €"
+                        : "Frais de dossier : 0 € (aucun frais de dossier)"}
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+
             <div>
               <label className="text-xs font-heading font-bold uppercase tracking-wider text-brand-white/70 block mb-2">
                 Commentaire ou précision pour l&apos;équipe (optionnel)

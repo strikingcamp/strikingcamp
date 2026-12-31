@@ -1,20 +1,22 @@
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
-import { getDisciplineBySlug, getAllDisciplineSlugs } from "@/data/disciplines";
+import { createClient } from "@supabase/supabase-js";
+import { getDisciplineBySlug } from "@/data/disciplines";
 import DisciplineDetailView from "@/components/sections/DisciplineDetailView";
 import KickBoxingDetailView from "@/components/sections/KickBoxingDetailView";
+import KidBoxingDetailView from "@/components/sections/KidBoxingDetailView";
+import {
+  extractKidBoxingDynamicSlots,
+  fetchActiveScheduleTemplates,
+  type DynamicKidBoxingSlot,
+} from "@/lib/supabase/dynamic-schedule";
+
+export const dynamic = "force-dynamic";
 
 interface DisciplinePageProps {
   params: Promise<{
     slug: string;
   }>;
-}
-
-export async function generateStaticParams() {
-  const slugs = getAllDisciplineSlugs();
-  return slugs.map((slug) => ({
-    slug,
-  }));
 }
 
 export async function generateMetadata({ params }: DisciplinePageProps): Promise<Metadata> {
@@ -62,6 +64,11 @@ export async function generateMetadata({ params }: DisciplinePageProps): Promise
 
 export default async function DisciplinePage({ params }: DisciplinePageProps) {
   const { slug } = await params;
+
+  if (slug === "striking") {
+    permanentRedirect("/disciplines/kick-boxing");
+  }
+
   const discipline = getDisciplineBySlug(slug);
 
   if (!discipline) {
@@ -103,8 +110,18 @@ export default async function DisciplinePage({ params }: DisciplinePageProps) {
       {
         "@type": "ListItem",
         position: 2,
-        name: "Disciplines",
-        item: "https://www.strikingcamp.com/#disciplines",
+        name:
+          discipline.kind === "private_prestation"
+            ? "Coaching individuel"
+            : discipline.kind === "specific_program"
+            ? "Programmes"
+            : "Disciplines",
+        item:
+          discipline.kind === "private_prestation"
+            ? "https://www.strikingcamp.com/cours/coaching-prive"
+            : discipline.kind === "specific_program"
+            ? "https://www.strikingcamp.com/#programmes"
+            : "https://www.strikingcamp.com/#disciplines",
       },
       {
         "@type": "ListItem",
@@ -114,6 +131,29 @@ export default async function DisciplinePage({ params }: DisciplinePageProps) {
       },
     ],
   };
+
+  let kidBoxingDynamicSlots: DynamicKidBoxingSlot[] = [];
+  let kidBoxingScheduleError = false;
+
+  if (discipline.slug === "kid-boxing") {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseKey =
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (supabaseUrl && supabaseKey) {
+      const supabase = createClient(supabaseUrl, supabaseKey);
+      const templatesRes = await fetchActiveScheduleTemplates(supabase, {
+        type: "small_group",
+      });
+      if (templatesRes.ok) {
+        kidBoxingDynamicSlots = extractKidBoxingDynamicSlots(templatesRes.templates);
+      } else {
+        kidBoxingScheduleError = true;
+      }
+    } else {
+      kidBoxingScheduleError = true;
+    }
+  }
 
   return (
     <>
@@ -127,6 +167,12 @@ export default async function DisciplinePage({ params }: DisciplinePageProps) {
       />
       {discipline.slug === "kick-boxing" ? (
         <KickBoxingDetailView discipline={discipline} />
+      ) : discipline.slug === "kid-boxing" ? (
+        <KidBoxingDetailView
+          discipline={discipline}
+          dynamicSlots={kidBoxingDynamicSlots}
+          scheduleError={kidBoxingScheduleError}
+        />
       ) : (
         <DisciplineDetailView discipline={discipline} />
       )}

@@ -103,11 +103,11 @@ export default async function AdminReservationsPage({ searchParams }: PageProps)
   const currentMonday = getMondayOfCurrentWeek();
   currentMonday.setDate(currentMonday.getDate() + weekOffset * 7);
 
-  const currentSaturday = new Date(currentMonday);
-  currentSaturday.setDate(currentSaturday.getDate() + 5);
+  const currentSunday = new Date(currentMonday);
+  currentSunday.setDate(currentSunday.getDate() + 6);
 
   const mondayStr = formatToParisDate(currentMonday);
-  const saturdayStr = formatToParisDate(currentSaturday);
+  const weekEndStr = formatToParisDate(currentSunday);
 
   const tabParam =
     params.tab === "private"
@@ -129,7 +129,7 @@ export default async function AdminReservationsPage({ searchParams }: PageProps)
   const weeklyData = await getAdminWeeklyReservationsData(
     supabase,
     mondayStr,
-    saturdayStr
+    weekEndStr
   );
 
   return (

@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
-import { createClient } from "@supabase/supabase-js";
-import { createAdminClient } from "@/lib/supabase/server";
-import DiscoveryPageView, { type PublicPlan } from "@/components/sections/DiscoveryPageView";
+import DiscoveryPageView from "@/components/sections/DiscoveryPageView";
+import { fetchPublicCatalogServer } from "@/lib/supabase/public-plans";
+import { classifyPublicPlans } from "@/lib/plans-public";
 
 export const metadata: Metadata = {
   title: "Cours Découverte — Boxe & Sports de Combat à Marseille (13010)",
   description:
-    "Commencez par une offre découverte au Striking Camp Marseille (13010). Testez le club en groupe réduit : 1 séance (20 €), 1 mois découverte illimité (89 €) ou 3 séances (49 €).",
+    "Commencez par une offre découverte au Striking Camp Marseille (13010). Testez le club en groupe réduit, sans engagement, et trouvez la discipline qui vous correspond.",
   alternates: {
     canonical: "https://www.strikingcamp.com/cours-decouverte",
   },
   openGraph: {
     title: "Cours Découverte de Boxe à Marseille (13010) | Striking Camp",
     description:
-      "Découvrez l'univers Striking Camp, entraînez-vous en groupe réduit et trouvez la discipline qui vous correspond. 1 séance (20 €), 1 mois découverte illimité (89 €) ou 3 séances (49 €).",
+      "Découvrez l'univers Striking Camp, entraînez-vous en groupe réduit et trouvez la discipline qui vous correspond avec nos offres découverte sans engagement.",
     url: "https://www.strikingcamp.com/cours-decouverte",
     siteName: "Striking Camp",
     locale: "fr_FR",
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Cours Découverte de Boxe à Marseille (13010) | Striking Camp",
     description:
-      "Offres découverte en groupe réduit au Striking Camp Marseille (13010) : 1 séance (20 €), 1 mois découverte (89 €) et 3 séances (49 €).",
+      "Offres découverte en groupe réduit au Striking Camp Marseille (13010) : testez le club sans engagement.",
     images: ["https://www.strikingcamp.com/sacSalle.jpg"],
   },
 };
@@ -39,58 +39,40 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function CoursDecouvertePage() {
-  let isSmallGroupActive = true;
-  let initialPlans: PublicPlan[] = [];
+  const { plans, isSmallGroupActive } = await fetchPublicCatalogServer();
+  const catalog = classifyPublicPlans(plans);
 
-  try {
-    const supabase = process.env.SUPABASE_SERVICE_ROLE_KEY
-      ? createAdminClient()
-      : createClient(
-          process.env.NEXT_PUBLIC_SUPABASE_URL!,
-          process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
-        );
-
-    const [settingsRes, plansRes] = await Promise.all([
-      supabase.from("service_settings").select("service_key, is_active"),
-      supabase
-        .from("plans")
-        .select("id, name, code, type, tier, commitment, price_cents, private_sessions_per_period, is_active, is_digital_plan, badge_text, features, display_order")
-        .eq("is_active", true)
-        .order("display_order", { ascending: true })
-        .order("name", { ascending: true }),
-    ]);
-
-    if (settingsRes.data && settingsRes.data.length > 0) {
-      for (const s of settingsRes.data) {
-        if (s.service_key === "small_group") isSmallGroupActive = Boolean(s.is_active);
-      }
-    }
-
-    if (plansRes.data && plansRes.data.length > 0) {
-      initialPlans = plansRes.data.map((p) => ({
-        id: p.id as string,
-        name: (p.name as string) || "Formule",
-        code: (p.code as string) || null,
-        type: ((p.type as string) || "").toLowerCase(),
-        tier: (p.tier as string) || null,
-        commitment: (p.commitment as "monthly" | "annual" | null) || "monthly",
-        price_cents: typeof p.price_cents === "number" ? p.price_cents : 0,
-        private_sessions_per_period: typeof p.private_sessions_per_period === "number" ? p.private_sessions_per_period : null,
-        is_active: p.is_active !== false,
-        is_digital_plan: Boolean(p.is_digital_plan),
-        badge_text: (p.badge_text as string) || null,
-        features: Array.isArray(p.features) ? p.features : null,
-      }));
-    }
-  } catch (err) {
-    console.warn("[CoursDecouvertePage] Erreur récupération Supabase :", err);
-  }
+  const dynamicOffers = [
+    ...catalog.discoveryPacks.map((pack) => ({
+      "@type": "Offer",
+      name: pack.name,
+      price: (pack.priceCents / 100).toFixed(2),
+      priceCurrency: "EUR",
+      description: pack.description,
+      url: "https://www.strikingcamp.com/cours-decouverte#offres",
+    })),
+    ...(catalog.monthlyDiscoveryPlan
+      ? [
+          {
+            "@type": "Offer",
+            name: catalog.monthlyDiscoveryPlan.name,
+            price: (catalog.monthlyDiscoveryPlan.price_cents / 100).toFixed(2),
+            priceCurrency: "EUR",
+            description:
+              catalog.monthlyDiscoveryPlan.description ||
+              "Accès illimité aux cours adultes pendant 30 jours, sans engagement",
+            url: "https://www.strikingcamp.com/tarifs#cours-adultes",
+          },
+        ]
+      : []),
+  ];
 
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "SportsActivityLocation",
     name: "Striking Camp - Cours Découverte",
-    description: "Séances découverte de boxe anglaise, kickboxing et boxe thaï en groupe réduit à Marseille 13010.",
+    description:
+      "Séances découverte de boxe anglaise, kickboxing et boxe thaï en groupe réduit à Marseille 13010.",
     url: "https://www.strikingcamp.com/cours-decouverte",
     telephone: "06 14 95 88 49",
     address: {
@@ -105,32 +87,7 @@ export default async function CoursDecouvertePage() {
       latitude: 43.2798,
       longitude: 5.4011,
     },
-    offers: [
-      {
-        "@type": "Offer",
-        name: "Découverte — 1 Séance",
-        price: "20.00",
-        priceCurrency: "EUR",
-        description: "1 séance découverte en groupe réduit",
-        url: "https://www.strikingcamp.com/cours-decouverte#offres",
-      },
-      {
-        "@type": "Offer",
-        name: "1 Mois Découverte",
-        price: "89.00",
-        priceCurrency: "EUR",
-        description: "Accès illimité aux cours adultes pendant 30 jours",
-        url: "https://www.strikingcamp.com/cours-decouverte#offres",
-      },
-      {
-        "@type": "Offer",
-        name: "Découverte — 3 Séances",
-        price: "49.00",
-        priceCurrency: "EUR",
-        description: "3 séances découverte en groupe réduit",
-        url: "https://www.strikingcamp.com/cours-decouverte#offres",
-      },
-    ],
+    ...(dynamicOffers.length > 0 ? { offers: dynamicOffers } : {}),
   };
 
   return (
@@ -142,7 +99,7 @@ export default async function CoursDecouvertePage() {
       <div className="pt-20 bg-transparent min-h-screen">
         <DiscoveryPageView
           isSmallGroupActive={isSmallGroupActive}
-          initialPlans={initialPlans}
+          initialPlans={plans}
         />
       </div>
     </>

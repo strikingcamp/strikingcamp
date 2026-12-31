@@ -13,22 +13,25 @@ import {
   type PlanningCategory as Category,
   type ScheduleCourse,
   DAYS_ORDER as days,
-  publicScheduleData as defaultScheduleData,
   getLevelBadgeClasses,
 } from "@/data/planning";
+import { createEmptyPublicSchedule } from "@/lib/supabase/dynamic-schedule";
 
 type DayFilter = "Tous" | Day;
+export type PlanningLoadState = "loaded" | "empty" | "error";
 
 interface PlanningSectionProps {
   initialScheduleData?: Record<Category, Record<Day, ScheduleCourse[]>>;
+  scheduleState?: PlanningLoadState;
   isSmallGroupActive?: boolean;
 }
 
 export default function PlanningSection({
   initialScheduleData,
+  scheduleState = "loaded",
   isSmallGroupActive = true,
 }: PlanningSectionProps = {}) {
-  const scheduleData = initialScheduleData || defaultScheduleData;
+  const scheduleData = initialScheduleData || createEmptyPublicSchedule();
   const [activeCategory, setActiveCategory] = useState<Category>("Cours Adulte");
   const [activeDay, setActiveDay] = useState<DayFilter>("Tous");
   const [isTrialModalOpen, setIsTrialModalOpen] = useState(false);
@@ -126,6 +129,25 @@ export default function PlanningSection({
 
       {/* Schedule Content */}
       <div className="max-w-4xl mx-auto min-h-[380px]">
+        {scheduleState === "error" ? (
+          <div className="rounded-2xl bg-[#0c1322] border border-red-500/30 p-8 sm:p-10 text-center space-y-3">
+            <p className="text-base sm:text-lg font-heading font-bold uppercase tracking-wider text-red-300">
+              Planning temporairement indisponible
+            </p>
+            <p className="text-xs sm:text-sm text-brand-white/70 max-w-md mx-auto leading-relaxed">
+              Impossible de récupérer les horaires en direct depuis le serveur pour le moment. Merci de réessayer dans quelques instants ou de contacter le club au 06.14.95.88.49.
+            </p>
+          </div>
+        ) : scheduleState === "empty" || activeDays.length === 0 ? (
+          <div className="rounded-2xl bg-[#0c1322] border border-brand-white/10 p-8 sm:p-10 text-center space-y-3">
+            <p className="text-base sm:text-lg font-heading font-bold uppercase tracking-wider text-brand-white">
+              Aucun créneau programmé pour le moment
+            </p>
+            <p className="text-xs sm:text-sm text-brand-white/65 max-w-md mx-auto leading-relaxed">
+              Aucun créneau actif n&apos;est actuellement publié dans la catégorie <strong className="text-brand-white">{activeCategory}</strong>. Les horaires s&apos;affichent automatiquement dès leur mise en ligne par le club.
+            </p>
+          </div>
+        ) : (
         <AnimatePresence mode="wait">
           <motion.div
             key={`${activeCategory}-${activeDay}`}
@@ -202,6 +224,7 @@ export default function PlanningSection({
             })}
           </motion.div>
         </AnimatePresence>
+        )}
       </div>
 
       {/* Bottom Notice / Reservation Banner */}
