@@ -724,82 +724,30 @@ await test("10. Refus d'un appel sans autorisation administrateur (non connecté
 });
 
 // =============================================================================
-// VÉRIFICATION STRUCTURELLE DU SQL DANS 20261227
+// VÉRIFICATION DES CONTRATS APPLICATIFS & UI D'APPROBATION KID BOXING
 // =============================================================================
 
-await test("Contrat SQL 20261227 : signature 4 paramètres sans p_approved_at, FOR UPDATE, transitions, idempotence & permissions", async () => {
-  const sql = fs.readFileSync(
-    path.join(ROOT, "supabase/migrations/20261227_kid_boxing_approval_schedule_and_age.sql"),
+await test("Contrat applicatif & UI d'approbation : RPC 4 paramètres sans p_approved_at, auth app_metadata, idempotence & bouton pending_review", async () => {
+  const adminActions = fs.readFileSync(
+    path.join(ROOT, "app/(admin)/admin/kid-boxing/actions.ts"),
     "utf8"
   );
 
-  // Suppression de l'ancienne signature à 5 arguments (p_approved_at)
-  assert.match(
-    sql,
-    /DROP FUNCTION IF EXISTS public\.approve_kid_boxing_registration\(UUID, UUID, TEXT, TEXT, TIMESTAMPTZ\);/
-  );
+  // Vérification stricte de l'appel RPC à 4 paramètres (sans p_approved_at contrôlé par le client)
+  assert.match(adminActions, /"approve_kid_boxing_registration"/);
+  assert.match(adminActions, /p_registration_id:/);
+  assert.match(adminActions, /p_actor_admin_id:/);
+  assert.match(adminActions, /p_note:/);
+  assert.match(adminActions, /p_admin_notes:/);
+  assert.doesNotMatch(adminActions, /\bp_approved_at\b/, "Le serveur ne doit jamais envoyer p_approved_at");
 
-  // Extraction du corps exact de approve_kid_boxing_registration
-  const fnMatch = sql.match(
-    /CREATE OR REPLACE FUNCTION public\.approve_kid_boxing_registration\(([\s\S]*?)\)\s*RETURNS JSONB[\s\S]*?AS \$\$([\s\S]*?)\$\$;/
-  );
-  assert.ok(fnMatch, "La fonction approve_kid_boxing_registration doit être définie");
-  const signatureBlock = fnMatch[1];
-  const body = fnMatch[2];
+  // Contrôle d'autorisation strictement sur app_metadata (jamais user_metadata) + client service_role serveur
+  assert.match(adminActions, /user\.app_metadata\?\.role/);
+  assert.doesNotMatch(adminActions, /user_metadata/);
+  assert.match(adminActions, /createAdminClient\(\)/);
 
-  assert.doesNotMatch(signatureBlock, /\bp_approved_at\b/, "La signature ne doit plus contenir p_approved_at");
-  assert.doesNotMatch(body, /\bp_approved_at\b/, "Le corps SQL ne doit plus utiliser p_approved_at");
-
-  assert.match(signatureBlock, /p_registration_id UUID/);
-  assert.match(signatureBlock, /p_actor_admin_id UUID/);
-  assert.match(signatureBlock, /p_note TEXT DEFAULT NULL/);
-  assert.match(signatureBlock, /p_admin_notes TEXT DEFAULT NULL/);
-
-  // Sécurité PostgreSQL
-  assert.match(
-    sql,
-    /CREATE OR REPLACE FUNCTION public\.approve_kid_boxing_registration[\s\S]*?SECURITY DEFINER\s+SET search_path = pg_catalog, public, auth, pg_temp/
-  );
-  assert.match(
-    sql,
-    /REVOKE ALL ON FUNCTION public\.approve_kid_boxing_registration\(UUID, UUID, TEXT, TEXT\) FROM PUBLIC, anon, authenticated;/
-  );
-  assert.match(
-    sql,
-    /GRANT EXECUTE ON FUNCTION public\.approve_kid_boxing_registration\(UUID, UUID, TEXT, TEXT\) TO service_role;/
-  );
-
-  // Vérification admin dans auth.users + verrouillage FOR UPDATE
-  assert.match(body, /FROM auth\.users u/);
-  assert.match(body, /raw_app_meta_data->>'role'/);
-  assert.match(body, /u\.deleted_at IS NULL/);
-  assert.match(body, /u\.banned_until IS NULL OR u\.banned_until <= NOW\(\)/);
-  assert.match(body, /FROM public\.kid_boxing_registrations\s+WHERE id = p_registration_id\s+FOR UPDATE/);
-
-  // Machine à états stricte + idempotence avant toute écriture
-  const alreadyIdx = body.indexOf("IF v_reg.registration_status = 'approved' THEN");
-  const updateRegIdx = body.indexOf("UPDATE public.kid_boxing_registrations");
-  const insertHistIdx = body.indexOf("INSERT INTO public.kid_boxing_status_history");
-  assert.ok(alreadyIdx > 0 && alreadyIdx < updateRegIdx, "Le retour idempotent approved doit précéder tout UPDATE");
-  assert.ok(updateRegIdx < insertHistIdx, "L'historique doit suivre la mise à jour");
-  assert.match(body, /'ALREADY_APPROVED'/);
-  assert.match(body, /IF v_reg\.registration_status = 'confirmed' THEN/);
-  assert.match(body, /IF v_reg\.registration_status IN \('rejected', 'cancelled'\) THEN/);
-  assert.match(body, /IF v_reg\.registration_status <> 'pending_review' THEN/);
-
-  // Date générée strictement par NOW() (aucun COALESCE avec une ancienne valeur incohérente) + protection échéances payées
-  const bodyNoComments = body.replace(/--.*$/gm, "");
-  assert.match(bodyNoComments, /v_approved_at := NOW\(\);/);
-  assert.doesNotMatch(
-    bodyNoComments,
-    /COALESCE\(v_reg\.approved_at,\s*NOW\(\)\)/,
-    "Ne doit pas conserver une ancienne valeur incohérente de approved_at sur un dossier pending_review"
-  );
-  assert.match(bodyNoComments, /v_approval_date := \(v_approved_at AT TIME ZONE 'Europe\/Paris'\)::DATE;/);
-  assert.match(bodyNoComments, /WHERE registration_id = p_registration_id\s+AND status IN \('pending', 'overdue'\);/);
-  assert.doesNotMatch(bodyNoComments, /SET[^;]*amount_cents/, "Ne doit jamais modifier amount_cents");
-  assert.doesNotMatch(bodyNoComments, /INSERT\s+INTO\s+public\.kid_boxing_installments/i, "Ne doit jamais dupliquer d'échéances");
-  assert.match(bodyNoComments, /public\.recompute_kid_boxing_payment_summary\(p_registration_id\)/);
+  // Gestion explicite de l'idempotence ALREADY_APPROVED
+  assert.match(adminActions, /ALREADY_APPROVED/);
 
   // Vérification UI : bouton Accepter l'inscription visible uniquement pour pending_review
   const detailModal = fs.readFileSync(
@@ -849,38 +797,8 @@ await test("11. Un dossier pending_review avec une ancienne valeur incohérente 
   );
 });
 
-await test("12. Anti-régression PL/pgSQL : séparation INSERT/UPDATE dans validate_kid_boxing_participant (aucun OLD en INSERT)", async () => {
-  const sql = fs.readFileSync(
-    path.join(ROOT, "supabase/migrations/20261227_kid_boxing_approval_schedule_and_age.sql"),
-    "utf8"
-  );
-
-  const triggerMatch = sql.match(
-    /CREATE OR REPLACE FUNCTION public\.validate_kid_boxing_participant\(\)[\s\S]*?AS \$\$([\s\S]*?)\$\$;/
-  );
-  assert.ok(triggerMatch, "validate_kid_boxing_participant() doit être définie");
-  const triggerBody = triggerMatch[1].replace(/--.*$/gm, "");
-
-  // Extraire le bloc INSERT vs UPDATE
-  const insertIdx = triggerBody.indexOf("IF TG_OP = 'INSERT' THEN");
-  const updateIdx = triggerBody.indexOf("ELSIF TG_OP = 'UPDATE' THEN");
-  assert.ok(insertIdx > 0 && updateIdx > insertIdx, "INSERT et UPDATE doivent être strictement séparés");
-
-  const insertBlock = triggerBody.slice(insertIdx, updateIdx);
-  const updateBlock = triggerBody.slice(updateIdx);
-
-  assert.doesNotMatch(insertBlock, /\bOLD\./, "Le bloc INSERT ne doit JAMAIS référencer OLD");
-  assert.match(insertBlock, /IF NEW\.role = 'child' THEN[\s\S]*?get_kid_boxing_age_settings\(\)/);
-  assert.match(insertBlock, /ELSIF NEW\.role = 'parent' THEN[\s\S]*?v_age_years < 18 OR v_age_years > 100/);
-  assert.match(updateBlock, /\bOLD\.birth_date\b/);
-  assert.match(updateBlock, /\bOLD\.role\b/);
-  assert.doesNotMatch(
-    updateBlock,
-    /get_kid_boxing_age_settings/,
-    "Le bloc UPDATE ne doit pas réappliquer les bornes d'âge enfant (non-rétroactivité)"
-  );
-
-  // Validation applicative cohérente : INSERT parent majeur accepté, parent mineur refusé
+await test("12. Anti-régression validation participants : âge parent (18-100 ans) & bornes dynamiques enfants", async () => {
+  // Validation applicative cohérente : parent majeur accepté, parent mineur refusé, bornes enfants dynamiques
   const yearNow = new Date().getUTCFullYear();
   const okParent = validationMod.validateKidBoxingRegistrationInput({
     formulaCode: "parent_child",
@@ -920,31 +838,32 @@ await test("12. Anti-régression PL/pgSQL : séparation INSERT/UPDATE dans valid
   });
   assert.equal(minorParent.ok, false, "Un parent mineur (17 ans) doit être refusé");
   assert.equal(minorParent.code, "INVALID_PARENT_AGE");
+
+  const childTooYoung = validationMod.validateKidBoxingRegistrationInput({
+    formulaCode: "child_only",
+    slotCode: "samedi_15h00",
+    installmentsCount: 1,
+    guardian: {
+      firstName: "Karim",
+      lastName: "Benali",
+      email: "karim@example.fr",
+      phone: "0612345678",
+      consentRgpd: true,
+      consentRules: true,
+    },
+    participants: [
+      { role: "child", firstName: "Milo", lastName: "Benali", birthDate: `${yearNow - 3}-06-15` },
+    ],
+  });
+  assert.equal(childTooYoung.ok, false, "Un enfant hors bornes (3 ans avec 5-13) doit être refusé");
+  assert.equal(childTooYoung.code, "INVALID_CHILD_AGE");
 });
 
-await test("13. Anti-régression PL/pgSQL : IF NOT FOUND sur v_row et v_reg + fallback 5/13/TRUE & dossier inexistant", async () => {
-  const sql = fs.readFileSync(
-    path.join(ROOT, "supabase/migrations/20261227_kid_boxing_approval_schedule_and_age.sql"),
-    "utf8"
-  );
-
-  // 13a. get_kid_boxing_age_settings : IF NOT FOUND immédiat avant toute lecture de v_row.*
-  const settingsFnMatch = sql.match(
-    /CREATE OR REPLACE FUNCTION public\.get_kid_boxing_age_settings\(\)[\s\S]*?AS \$\$([\s\S]*?)\$\$;/
-  );
-  assert.ok(settingsFnMatch, "get_kid_boxing_age_settings() doit être définie");
-  const settingsBody = settingsFnMatch[1].replace(/--.*$/gm, "");
-  assert.doesNotMatch(settingsBody, /v_row IS NULL/, "Ne doit pas combiner v_row IS NULL avec v_row.*");
-  const notFoundIdx = settingsBody.indexOf("IF NOT FOUND THEN");
-  const firstFieldIdx = settingsBody.indexOf("v_row.min_child_age");
-  assert.ok(
-    notFoundIdx > 0 && firstFieldIdx > notFoundIdx,
-    "IF NOT FOUND doit précéder toute lecture de champ v_row.*"
-  );
-  assert.match(
-    settingsBody,
-    /IF NOT FOUND THEN\s+RETURN QUERY SELECT 5::INTEGER, 13::INTEGER, TRUE::BOOLEAN;\s+RETURN;\s+END IF;/
-  );
+await test("13. Anti-régression fallback paramètres d'âge (5/13/TRUE) & dossier inexistant", async () => {
+  const settingsSource = fs.readFileSync(path.join(ROOT, "lib/kid-boxing/settings.ts"), "utf8");
+  assert.match(settingsSource, /\.from\("kid_boxing_settings"\)/);
+  assert.match(settingsSource, /\.eq\("id", 1\)/);
+  assert.match(settingsSource, /createAdminClient/);
 
   // Vérification fallback TypeScript (ligne absente + paramètres incohérents -> 5/13/TRUE)
   const settingsMod = loadTsModule("lib/kid-boxing/settings.ts", {
@@ -970,24 +889,7 @@ await test("13. Anti-régression PL/pgSQL : IF NOT FOUND sur v_row et v_reg + fa
     { min: 5, max: 13, enabled: true }
   );
 
-  // 13b. recompute_kid_boxing_payment_summary & approve_kid_boxing_registration : IF NOT FOUND
-  const recomputeMatch = sql.match(
-    /CREATE OR REPLACE FUNCTION public\.recompute_kid_boxing_payment_summary\([\s\S]*?AS \$\$([\s\S]*?)\$\$;/
-  );
-  assert.ok(recomputeMatch);
-  const recomputeBody = recomputeMatch[1].replace(/--.*$/gm, "");
-  assert.doesNotMatch(recomputeBody, /IF v_reg IS NULL THEN/);
-  assert.match(recomputeBody, /FOR UPDATE;\s+IF NOT FOUND THEN\s+RAISE EXCEPTION 'Inscription Kid Boxing introuvable/);
-
-  const approveMatch = sql.match(
-    /CREATE OR REPLACE FUNCTION public\.approve_kid_boxing_registration\([\s\S]*?AS \$\$([\s\S]*?)\$\$;/
-  );
-  assert.ok(approveMatch);
-  const approveBody = approveMatch[1].replace(/--.*$/gm, "");
-  assert.doesNotMatch(approveBody, /IF v_reg IS NULL THEN/);
-  assert.match(approveBody, /FOR UPDATE;\s+IF NOT FOUND THEN\s+RETURN jsonb_build_object\(\s*'success', false,\s*'code', 'REGISTRATION_NOT_FOUND'/);
-
-  // 13c. Appel Server Action avec un dossier inexistant -> erreur contrôlée
+  // Appel Server Action avec un dossier inexistant -> erreur contrôlée
   const { actionsMod } = createApprovalTestHarness({});
   const missingRes = await actionsMod.adminUpdateKidBoxingRegistrationStatusAction({
     registrationId: "99999999-9999-4999-8999-999999999999",

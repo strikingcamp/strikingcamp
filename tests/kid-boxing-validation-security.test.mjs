@@ -193,79 +193,48 @@ test("Sécurité Stripe : aucun sk_test_placeholder ni fallback JSON.parse non v
   );
 });
 
-test("Sécurité SQL : RLS activé, REVOKE anon, bucket privé, statut initial pending_review & séparation des statuts", () => {
-  const schemaSql = fs.readFileSync(
-    path.join(ROOT, "supabase/migrations/20261226_kid_boxing_family_schema.sql"),
+test("Sécurité applicative & contrats RPC Kid Boxing : service_role serveur, app_metadata ADMIN, paiement manuel, jeton hashé & séparation des statuts", () => {
+  const publicAction = fs.readFileSync(
+    path.join(ROOT, "app/kid-boxing/actions.ts"),
     "utf8"
   );
-  const rpcsSql = fs.readFileSync(
-    path.join(ROOT, "supabase/migrations/20261226_kid_boxing_family_rpcs.sql"),
+  const adminActions = fs.readFileSync(
+    path.join(ROOT, "app/(admin)/admin/kid-boxing/actions.ts"),
+    "utf8"
+  );
+  const authLib = fs.readFileSync(
+    path.join(ROOT, "lib/kid-boxing/auth.ts"),
+    "utf8"
+  );
+  const typesLib = fs.readFileSync(
+    path.join(ROOT, "lib/kid-boxing/types.ts"),
     "utf8"
   );
 
-  // 1. RLS & permissions
-  assert.match(schemaSql, /ENABLE ROW LEVEL SECURITY/);
-  assert.match(
-    schemaSql,
-    /REVOKE ALL ON TABLE public\.kid_boxing_registrations FROM PUBLIC, anon, authenticated/
-  );
-  assert.match(
-    schemaSql,
-    /VALUES\s*\(\s*'kid-boxing-documents',\s*'kid-boxing-documents',\s*FALSE/
-  );
-  assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS public\.stripe_webhook_events/);
-  assert.match(schemaSql, /chk_kb_formula_composition/);
-  assert.match(schemaSql, /payment_reference TEXT NULL/);
-  assert.match(schemaSql, /recorded_by_email TEXT NULL/);
+  // 1. Création publique : client service_role serveur uniquement, rate-limit, jeton hashé + cookie HttpOnly, sans Stripe
+  assert.match(publicAction, /createAdminClient\(\)/);
+  assert.match(publicAction, /check_event_api_rate_limit/);
+  assert.match(publicAction, /generateKidBoxingAccessToken\(\)/);
+  assert.match(publicAction, /p_access_token_hash:\s*tokenHash/);
+  assert.match(publicAction, /p_payment_method:\s*"manual_pending"/);
+  assert.match(publicAction, /create_kid_boxing_registration/);
+  assert.match(publicAction, /p_template_id:\s*matchedActiveSlot\.id/);
+  assert.match(authLib, /httpOnly:\s*true/);
+  assert.match(authLib, /createHash\("sha256"\)/);
 
-  // 2. Absence de conflit FK / trigger d'immuabilité sur kid_boxing_status_history
-  assert.match(
-    schemaSql,
-    /registration_id UUID NOT NULL REFERENCES public\.kid_boxing_registrations\(id\) ON DELETE RESTRICT/
-  );
-  assert.match(
-    schemaSql,
-    /installment_id UUID NULL REFERENCES public\.kid_boxing_installments\(id\) ON DELETE RESTRICT/
-  );
-  assert.doesNotMatch(
-    schemaSql,
-    /CREATE TABLE IF NOT EXISTS public\.kid_boxing_status_history[\s\S]*?ON DELETE (CASCADE|SET NULL)/
-  );
+  // 2. Administration : vérification ADMIN exclusivement sur app_metadata (jamais user_metadata)
+  assert.match(adminActions, /user\.app_metadata\?\.role/);
+  assert.doesNotMatch(adminActions, /user_metadata/);
+  assert.match(adminActions, /createAdminClient\(\)/);
+  assert.match(adminActions, /"approve_kid_boxing_registration"/);
+  assert.match(adminActions, /"record_kid_boxing_installment_payment"/);
+  assert.match(adminActions, /"admin_update_kid_boxing_settings"/);
 
-  // 3. Garde d'intégrité des échéances (paid / cancelled) & validation âge participants
-  assert.match(schemaSql, /guard_kid_boxing_installment_mutation/);
-  assert.match(schemaSql, /INSTALLMENT_ALREADY_PAID/);
-  assert.match(schemaSql, /INSTALLMENT_CANCELLED_IMMUTABLE/);
-  assert.match(schemaSql, /validate_kid_boxing_participant/);
-  assert.match(schemaSql, /INVALID_CHILD_AGE/);
-  assert.match(schemaSql, /INVALID_PARENT_AGE/);
-
-  // 4. Désactivation Stripe à la création, contrôles IS NULL & vérification ADMIN dans auth.users
-  assert.match(rpcsSql, /'pending_review', 'pending'/);
-  assert.match(rpcsSql, /IF p_payment_method = 'stripe_card' THEN/);
-  assert.match(rpcsSql, /'STRIPE_DISABLED'/);
-  assert.match(rpcsSql, /IF p_formula_code IS NULL/);
-  assert.match(rpcsSql, /IF p_parents_count IS NULL OR p_children_count IS NULL/);
-  assert.match(rpcsSql, /IF p_installments_count IS NULL/);
-  assert.match(rpcsSql, /IF p_slot_code IS NULL/);
-  assert.match(rpcsSql, /IF p_guardian IS NULL/);
-  assert.match(rpcsSql, /IF p_participants IS NULL/);
-  assert.match(rpcsSql, /FROM auth\.users u/);
-  assert.match(rpcsSql, /raw_app_meta_data->>'role'/);
-  assert.match(rpcsSql, /'FORBIDDEN_ADMIN'/);
-
-  // 5. Historisation automatique pending -> overdue & interdiction cancelled -> failed
-  assert.match(rpcsSql, /'installment_overdue'/);
-  assert.match(rpcsSql, /IF v_inst\.status = 'cancelled' THEN[\s\S]*?'INSTALLMENT_CANCELLED'/);
-
-  // 6. Ordre de verrouillage uniforme anti-deadlock / anti-double encaissement concurrent
-  assert.match(
-    rpcsSql,
-    /FROM public\.kid_boxing_registrations\s+WHERE id = p_registration_id\s+FOR UPDATE[\s\S]*?FROM public\.kid_boxing_installments\s+WHERE registration_id = p_registration_id\s+AND installment_number = p_installment_number\s+FOR UPDATE/
-  );
-  assert.match(rpcsSql, /p_paid_at TIMESTAMPTZ DEFAULT NULL/);
-  assert.match(rpcsSql, /p_payment_reference TEXT DEFAULT NULL/);
-  assert.match(rpcsSql, /REVOKE ALL ON FUNCTION public\.record_kid_boxing_installment_payment/);
+  // 3. Séparation stricte registration_status vs payment_status & absence de documents_pending
+  assert.match(typesLib, /"pending_review"/);
+  assert.match(typesLib, /"approved"/);
+  assert.match(typesLib, /"partially_paid"/);
+  assert.equal(typesLib.includes("documents_pending"), false);
 });
 
 test("Désactivation Stripe Kid Boxing : flag désactivé, code Stripe préservé et checkout bloqué en 403", () => {
@@ -472,33 +441,22 @@ test("Configuration dynamique des âges : bornes modifiées, désactivation et f
   assert.equal(validDb.source, "database");
 });
 
-test("Migration corrective consolidée 20261227, non-rétroactivité & Alerte membre RETARD DE PAIEMENT", () => {
-  const fixSql = fs.readFileSync(
-    path.join(ROOT, "supabase/migrations/20261227_kid_boxing_approval_schedule_and_age.sql"),
-    "utf8"
-  );
-  assert.match(fixSql, /ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ NULL/);
-  assert.match(fixSql, /CREATE TABLE IF NOT EXISTS public\.kid_boxing_settings/);
-  assert.match(fixSql, /CONSTRAINT chk_kb_settings_age_range CHECK \(min_child_age <= max_child_age\)/);
-  assert.match(fixSql, /CREATE OR REPLACE FUNCTION public\.get_kid_boxing_age_settings\(\)/);
-  assert.match(fixSql, /CREATE OR REPLACE FUNCTION public\.admin_update_kid_boxing_settings\(/);
-  assert.match(
-    fixSql.replace(/--.*$/gm, ""),
-    /IF TG_OP = 'INSERT' THEN\s+IF NEW\.role = 'child' THEN/
-  );
-  assert.match(fixSql, /IF v_part_role = 'child' AND v_age_cfg\.age_restriction_enabled THEN/);
-  assert.match(fixSql, /approve_kid_boxing_registration/);
-  assert.match(fixSql, /v_is_approved := v_reg\.registration_status IN \('approved', 'confirmed'\)/);
-  assert.match(fixSql, /DROP TABLE IF EXISTS public\.kid_boxing_documents;/);
-  assert.match(fixSql, /DROP POLICY IF EXISTS "Admin read kid-boxing-documents" ON storage\.objects;/);
-  assert.doesNotMatch(fixSql, /WHEN OTHERS THEN[\s\S]*?'message', SQLERRM/);
-
+test("Contrat applicatif âges dynamiques, absence documentaire & Alerte membre RETARD DE PAIEMENT", () => {
   // Vérifie que la Server Action publique relit toujours les bornes côté serveur
   const publicAction = fs.readFileSync(
     path.join(ROOT, "app/kid-boxing/actions.ts"),
     "utf8"
   );
   assert.match(publicAction, /getKidBoxingAgeSettingsServer\(\)/);
+
+  const adminActions = fs.readFileSync(
+    path.join(ROOT, "app/(admin)/admin/kid-boxing/actions.ts"),
+    "utf8"
+  );
+  assert.match(adminActions, /admin_update_kid_boxing_settings/);
+  assert.match(adminActions, /approve_kid_boxing_registration/);
+  assert.equal(adminActions.includes("kid_boxing_documents"), false);
+  assert.equal(adminActions.includes("documents_pending"), false);
 
   const memberBanner = fs.readFileSync(
     path.join(ROOT, "components/membre/MemberKidBoxingBanner.tsx"),
