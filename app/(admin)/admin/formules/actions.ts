@@ -14,17 +14,20 @@ export interface PlanActionResult {
 }
 
 const PLAN_REVALIDATION_PATHS = [
+  "/",
   "/tarifs",
   "/cours-decouverte",
   "/membre/adhesion",
   "/admin/formules",
   "/admin/abonnements",
+  "/admin/defis",
 ] as const;
 
 function revalidatePlanRoutes() {
   for (const path of PLAN_REVALIDATION_PATHS) {
     revalidatePath(path);
   }
+  revalidatePath("/tarifs/[slug]", "page");
 }
 
 async function requireVerifiedAdmin() {

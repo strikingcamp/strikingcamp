@@ -47,14 +47,17 @@ export const stripe = new Proxy({} as Stripe, {
 });
 
 /**
- * Définition stricte des offres de Packs de Séances Small Group.
- * Source unique de vérité côté backend (le frontend n'envoie jamais de montant arbitraire).
+ * Définition technique des offres de Packs de Séances et Formules découverte.
+ * Les crédits et durées de validité restent la référence technique côté backend ;
+ * les tarifs commerciaux officiels proviennent toujours en priorité de `public.plans`
+ * (via `mergePackWithPublicPlan`). Les valeurs `priceCents` ci-dessous sont alignées
+ * sur `public.plans` uniquement comme référence de secours (Stripe reste désactivé).
  */
 export interface SessionPackDefinition {
   id: "decouverte_1" | "decouverte_3" | "pack_10_small_group" | "discovery_monthly";
   planCode: string;
   name: string;
-  priceCents: number; // en centimes (ex: 2000 = 20 €)
+  priceCents: number; // en centimes aligné sur public.plans (ex: 1000 = 10 €)
   priceEuros: number;
   totalCredits: number; // 0 pour accès illimité
   isUnlimited?: boolean;
@@ -69,8 +72,8 @@ export const SESSION_PACKS: Record<string, SessionPackDefinition> = {
     id: "decouverte_1",
     planCode: "decouverte_1",
     name: "Découverte — 1 séance",
-    priceCents: 2000,
-    priceEuros: 20,
+    priceCents: 1000,
+    priceEuros: 10,
     totalCredits: 1,
     validityDays: 30,
     description: "1 séance Cours Adultes sans engagement, valable 30 jours.",
@@ -80,8 +83,8 @@ export const SESSION_PACKS: Record<string, SessionPackDefinition> = {
     id: "discovery_monthly",
     planCode: "discovery_monthly",
     name: "Adulte — Sans engagement",
-    priceCents: 8900,
-    priceEuros: 89,
+    priceCents: 9000,
+    priceEuros: 90,
     totalCredits: 0,
     isUnlimited: true,
     validityDays: 30,

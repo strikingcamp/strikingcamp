@@ -443,42 +443,54 @@ export async function getAdminPlansAction(): Promise<{
 
 export async function updateAdminPlanAction(
   planId: string,
-  payload: Partial<PlanConfig>
+  payload: Pick<Partial<PlanConfig>, "entitlements">
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    if (!planId || typeof planId !== "string" || planId.trim() === "") {
+      return { success: false, error: "Identifiant de la formule manquant." };
+    }
+
+    if (!payload || typeof payload.entitlements !== "object" || payload.entitlements === null) {
+      return {
+        success: false,
+        error:
+          "Seuls les droits numériques (entitlements) peuvent être modifiés depuis /admin/defis. Gérez les tarifs et engagements dans /admin/formules.",
+      };
+    }
+
     const supabase = await getAdminDb();
 
-    const updateData: Record<string, any> = {
-      updated_at: new Date().toISOString(),
+    // Sécurité & centralisation : /admin/defis gère EXCLUSIVEMENT les droits numériques (entitlements).
+    // Les prix, engagements, tiers, statuts et descriptions commerciales sont gérés uniquement dans /admin/formules.
+    const sanitizedEntitlements = {
+      nutrition: Boolean(payload.entitlements.nutrition),
+      food_log: Boolean(payload.entitlements.food_log),
+      recipes_all: Boolean(payload.entitlements.recipes_all),
+      digital_programs: Boolean(payload.entitlements.digital_programs),
+      kb_shred_digital: Boolean(payload.entitlements.kb_shred_digital),
+      advanced_stats: Boolean(payload.entitlements.advanced_stats),
     };
 
-    if (payload.name !== undefined) updateData.name = payload.name;
-    if (payload.description !== undefined) updateData.description = payload.description;
-    if (payload.price_cents !== undefined) updateData.price_cents = payload.price_cents;
-    if (payload.commitment !== undefined) updateData.commitment = payload.commitment;
-    if (payload.tier !== undefined) updateData.tier = payload.tier;
-    if (payload.is_digital_plan !== undefined) updateData.is_digital_plan = payload.is_digital_plan;
-    if (payload.is_active !== undefined) updateData.is_active = payload.is_active;
-    if (payload.badge_text !== undefined) updateData.badge_text = payload.badge_text;
-    if (payload.display_order !== undefined) updateData.display_order = payload.display_order;
-    if (payload.trial_days !== undefined) updateData.trial_days = payload.trial_days;
-    if (payload.features !== undefined) updateData.features = payload.features;
-    if (payload.entitlements !== undefined) updateData.entitlements = payload.entitlements;
-    if (payload.stripe_price_id !== undefined) updateData.stripe_price_id = payload.stripe_price_id;
-    if (payload.stripe_product_id !== undefined) updateData.stripe_product_id = payload.stripe_product_id;
+    const { error } = await supabase
+      .from("plans")
+      .update({
+        entitlements: sanitizedEntitlements,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", planId);
 
-    const { error } = await supabase.from("plans").update(updateData).eq("id", planId);
     if (error) throw error;
 
     revalidatePath("/admin/defis");
     revalidatePath("/admin/formules");
     revalidatePath("/tarifs");
+    revalidatePath("/tarifs/[slug]", "page");
     revalidatePath("/membre/defis");
     return { success: true };
   } catch (err: unknown) {
     const error = err as Error;
     console.error("[updateAdminPlanAction] Erreur :", error);
-    return { success: false, error: error.message || "Erreur lors de la mise à jour de l'offre." };
+    return { success: false, error: error.message || "Erreur lors de la mise à jour des droits numériques." };
   }
 }
 

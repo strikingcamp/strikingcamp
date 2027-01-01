@@ -370,16 +370,19 @@ await runTest("6. Modification de l'ordre d'affichage (display_order)", async ()
   assert.equal(floatOrder.success, false);
 });
 
-await runTest("7. Activation et désactivation d'une formule + revalidation des 5 routes", async () => {
+await runTest("7. Activation et désactivation d'une formule + revalidation complète des routes", async () => {
   const deactivate = await actionsMod.togglePlanStatusServerAction("plan-adult-essential", false);
   assert.equal(deactivate.success, true);
   assert.equal(mockPlansStore.get("plan-adult-essential").is_active, false);
   assert.deepEqual(revalidatedPaths, [
+    "/",
     "/tarifs",
     "/cours-decouverte",
     "/membre/adhesion",
     "/admin/formules",
     "/admin/abonnements",
+    "/admin/defis",
+    "/tarifs/[slug]",
   ]);
 
   revalidatedPaths = [];

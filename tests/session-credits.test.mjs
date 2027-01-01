@@ -33,7 +33,7 @@ async function main() {
   await runTest("1. Achat pack 1 séance (Découverte 1)", () => {
     const pack = SESSION_PACKS["decouverte_1"];
     assert.ok(pack, "Pack decouverte_1 doit exister");
-    assert.equal(pack.priceCents, 2000, "Prix doit être 20.00 € (2000 cents)");
+    assert.equal(pack.priceCents, 1000, "Prix doit être 10.00 € (1000 cents)");
     assert.equal(pack.totalCredits, 1, "Nombre de crédits doit être 1");
     assert.equal(pack.validityDays, 30, "Validité doit être 30 jours");
     
@@ -668,13 +668,13 @@ async function main() {
   });
 
   // -------------------------------------------------------------
-  // Test 24: Un nouveau membre peut demander la Formule Adulte — Sans engagement (89 €)
+  // Test 24: Un nouveau membre peut demander la Formule Adulte — Sans engagement (90 €)
   // -------------------------------------------------------------
-  await runTest("24. TEST 1: Nouveau membre peut demander la Formule Adulte — Sans engagement (89 €)", () => {
+  await runTest("24. TEST 1: Nouveau membre peut demander la Formule Adulte — Sans engagement (90 €)", () => {
     const pack = SESSION_PACKS["discovery_monthly"];
     assert.ok(pack, "Pack discovery_monthly doit exister dans SESSION_PACKS");
-    assert.equal(pack.priceCents, 8900, "Prix doit être 89.00 € (8900 cents)");
-    assert.equal(pack.priceEuros, 89);
+    assert.equal(pack.priceCents, 9000, "Prix doit être 90.00 € (9000 cents)");
+    assert.equal(pack.priceEuros, 90);
     assert.equal(pack.isUnlimited, true, "Doit être un accès illimité");
     assert.equal(pack.totalCredits, 0, "Pas de compteur de crédits");
     assert.equal(pack.validityDays, 30, "Validité de 30 jours");
@@ -923,11 +923,11 @@ async function main() {
   // -------------------------------------------------------------
   // Test 30: Les offres 1 séance et 3 séances continuent de fonctionner
   // -------------------------------------------------------------
-  await runTest("30. TEST 7: Offres Découverte 1 séance (20 €) et 3 séances (49 €) restent pleinement fonctionnelles", () => {
+  await runTest("30. TEST 7: Offres Découverte 1 séance (10 €) et 3 séances (49 €) restent pleinement fonctionnelles", () => {
     const pack1 = SESSION_PACKS["decouverte_1"];
     const pack3 = SESSION_PACKS["decouverte_3"];
 
-    assert.equal(pack1.priceCents, 2000);
+    assert.equal(pack1.priceCents, 1000);
     assert.equal(pack1.totalCredits, 1);
     assert.equal(pack1.validityDays, 30);
 

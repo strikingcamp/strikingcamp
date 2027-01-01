@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { SESSION_PACKS, computePackExpirationDate } from "@/lib/stripe";
 
 export interface ApproveMembershipResult {
   success: boolean;
@@ -141,7 +140,7 @@ export async function approveMembershipRequestServerAction(
       };
     }
 
-    // 4. Formules d'adhésion (Annuelles, Mensuelles privées et Formule Adulte Sans Engagement 89 €) :
+    // 4. Formules d'adhésion (Annuelles, Mensuelles privées et Formule Adulte Sans Engagement) :
     // Traitées atomiquement par la RPC PostgreSQL admin_approve_membership_request (verrouillage FOR UPDATE,
     // contrôle COMMITMENT_MISMATCH, calcul des 30 jours et renouvellement sans perte de jours payés).
     const { data: rpcData, error: rpcError } = await supabase.rpc("admin_approve_membership_request", {

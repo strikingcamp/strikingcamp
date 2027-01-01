@@ -2082,6 +2082,15 @@ export async function updatePlanAdmin(
       return { success: false, error: "Formule introuvable." };
     }
 
+    const existingCode = String(existingPlan.code || "").trim().toLowerCase();
+    if (existingCode === "kid_boxing_season" || existingCode === "kid_boxing") {
+      return {
+        success: false,
+        error:
+          "La ligne historique Kid Boxing (kid_boxing_season) est protégée contre toute modification accidentelle. Les tarifs officiels Kid Boxing (350 € Enfant seul / 499 € Parent + Enfants) sont gérés par le module dédié /admin/kid-boxing.",
+      };
+    }
+
     const existingType = String(existingPlan.type || "").toLowerCase();
     const isCreditPack = isCreditPackPlan({
       code: typeof existingPlan.code === "string" ? existingPlan.code : null,
@@ -2308,6 +2317,26 @@ export async function togglePlanStatusAdmin(
 
     if (typeof isActive !== "boolean") {
       return { success: false, error: "Statut de la formule invalide." };
+    }
+
+    const { data: existingPlan, error: fetchError } = await supabase
+      .from("plans")
+      .select("id, code")
+      .eq("id", planId)
+      .maybeSingle();
+
+    if (fetchError) {
+      console.error("Erreur lecture formule pour changement de statut :", fetchError);
+      return { success: false, error: fetchError.message };
+    }
+
+    const existingCode = String(existingPlan?.code || "").trim().toLowerCase();
+    if (existingCode === "kid_boxing_season" || existingCode === "kid_boxing") {
+      return {
+        success: false,
+        error:
+          "La ligne historique Kid Boxing (kid_boxing_season) est protégée : son statut ne peut pas être modifié depuis /admin/formules.",
+      };
     }
 
     const { error } = await supabase

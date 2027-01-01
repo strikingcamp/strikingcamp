@@ -6,6 +6,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { trackBookingClick } from "@/lib/analytics";
 import {
+  LEGACY_GENERIC_PLAN_DESCRIPTION,
   classifyPublicPlans,
   formatPlanPriceEuros,
   getPlanDisplayBadge,
@@ -40,7 +41,13 @@ const OFFICIAL_CARD_DESCRIPTIONS: Record<string, string> = {
     "Un suivi individuel sur la durée pour construire une progression solide et développer pleinement votre potentiel.",
 };
 
-function getOfficialCardDescription(plan: PublicPlan): string {
+function getCardDescriptionWithFallback(plan: PublicPlan): string {
+  // Priorité absolue à la description personnalisée depuis l'administration (`public.plans.description`).
+  // Les descriptions officielles ci-dessus ne servent que de fallback lorsque la base est vide ou non personnalisée.
+  const adminDescription = plan.description?.trim() || "";
+  if (adminDescription !== "" && adminDescription !== LEGACY_GENERIC_PLAN_DESCRIPTION) {
+    return adminDescription;
+  }
   const code = (plan.code || "").trim();
   if (code && OFFICIAL_CARD_DESCRIPTIONS[code]) {
     return OFFICIAL_CARD_DESCRIPTIONS[code];
@@ -184,8 +191,8 @@ export default function PricingSection({
               const slug = getPlanSlug(plan);
               const badge = getPlanDisplayBadge(plan);
               const periodicityLabel = isMonthly ? "AU MOIS" : "À LA SAISON";
-              const adultPeriodSuffix = isMonthly ? "/ mois" : "/ saison";
-              const description = getOfficialCardDescription(plan);
+              const adultPeriodSuffix = getPlanPeriodSuffix(plan);
+              const description = getCardDescriptionWithFallback(plan);
               const priceLabel = formatPlanPriceEuros(plan.price_cents);
               const detailHref = `/tarifs/${slug}`;
 
@@ -500,11 +507,16 @@ export default function PricingSection({
             {privatePlans.map((plan) => {
               const isAnnual = plan.commitment === "annual";
               const slug = getPlanSlug(plan);
-              const badge = isAnnual ? "ENGAGEMENT ANNUEL" : "SANS ENGAGEMENT";
+              const badge =
+                plan.badge_text && plan.badge_text.trim() !== ""
+                  ? plan.badge_text.trim()
+                  : isAnnual
+                  ? "ENGAGEMENT ANNUEL"
+                  : "SANS ENGAGEMENT";
               const engagementCondition = isAnnual
                 ? "Engagement 12 mois"
                 : "Sans engagement";
-              const description = getOfficialCardDescription(plan);
+              const description = getCardDescriptionWithFallback(plan);
               const priceLabel = formatPlanPriceEuros(plan.price_cents);
               const periodSuffix = getPlanPeriodSuffix(plan);
               const detailHref = `/tarifs/${slug}`;
@@ -543,7 +555,7 @@ export default function PricingSection({
 
                     <div className="flex-1">
                       <h3 className="text-2xl font-heading font-black uppercase tracking-wide text-brand-white">
-                        COURS INDIVIDUELS
+                        {plan.name || "COURS INDIVIDUELS"}
                       </h3>
                       <p className="text-xs sm:text-sm text-brand-white/75 mt-2.5 leading-relaxed">
                         {description}

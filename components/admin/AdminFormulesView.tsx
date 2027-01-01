@@ -59,6 +59,11 @@ function getPlanCategory(plan: AdminPlanItem): Exclude<CategoryFilter, "all"> {
   return "small_group";
 }
 
+function isProtectedLegacyKidBoxing(plan: Pick<AdminPlanItem, "code">): boolean {
+  const code = (plan.code || "").trim().toLowerCase();
+  return code === "kid_boxing_season" || code === "kid_boxing";
+}
+
 export default function AdminFormulesView({
   initialPlans,
 }: AdminFormulesViewProps) {
@@ -164,6 +169,14 @@ export default function AdminFormulesView({
 
   // Ouvrir la modale d'édition
   const openEditModal = (plan: AdminPlanItem) => {
+    if (isProtectedLegacyKidBoxing(plan)) {
+      setPageBanner({
+        type: "error",
+        message:
+          "La ligne historique Kid Boxing (kid_boxing_season) est protégée. Les tarifs officiels (350 € Enfant seul / 499 € Parent + Enfants) sont gérés par le module dédié /admin/kid-boxing.",
+      });
+      return;
+    }
     const isPack = isCreditPackPlan(plan);
     setEditingPlan(plan);
     setEditName(plan.name);
@@ -222,6 +235,14 @@ export default function AdminFormulesView({
   // Bascule rapide Actif <-> Inactif
   const handleToggleStatus = async (plan: AdminPlanItem) => {
     if (togglingPlanId) return;
+    if (isProtectedLegacyKidBoxing(plan)) {
+      setPageBanner({
+        type: "error",
+        message:
+          "La ligne historique Kid Boxing (kid_boxing_season) est protégée et ne peut pas être modifiée depuis /admin/formules.",
+      });
+      return;
+    }
     const targetStatus = !plan.is_active;
     setTogglingPlanId(plan.id);
     setPageBanner(null);
@@ -516,7 +537,7 @@ export default function AdminFormulesView({
     if (isCreditPackPlan(plan) || plan.commitment === "once") return "/ pack";
     if (plan.code === "kid_boxing_season") return "/ saison";
     if (plan.type === "private" || plan.commitment === "monthly") return "/ mois";
-    return "/ an";
+    return "/ saison";
   };
 
   const editingIsCreditPack = editingPlan ? isCreditPackPlan(editingPlan) : false;
@@ -873,13 +894,16 @@ export default function AdminFormulesView({
               const slotInfo = getSlotDetails(plan);
               const features = plan.features || [];
               const isToggling = togglingPlanId === plan.id;
+              const isProtectedKid = isProtectedLegacyKidBoxing(plan);
 
               return (
                 <div
                   key={plan.id}
                   className={cn(
                     "bg-[#0f172a] border rounded-2xl p-5 sm:p-6 transition-all relative overflow-hidden flex flex-col justify-between gap-4 shadow-lg shadow-black/20",
-                    plan.is_active
+                    isProtectedKid
+                      ? "border-amber-500/35 bg-[#0f172a]/90"
+                      : plan.is_active
                       ? "border-brand-white/10 hover:border-brand-blue/40"
                       : "border-brand-white/5 opacity-65 bg-[#0f172a]/50"
                   )}
@@ -892,6 +916,12 @@ export default function AdminFormulesView({
                           <h3 className="font-heading font-black text-lg text-brand-white uppercase tracking-wider">
                             {plan.name}
                           </h3>
+                          {isProtectedKid && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/35">
+                              <Lock size={10} />
+                              Ligne historique protégée
+                            </span>
+                          )}
                           {plan.badge_text && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-brand-blue/20 text-brand-blue border border-brand-blue/35">
                               <Tag size={10} />
@@ -913,36 +943,61 @@ export default function AdminFormulesView({
                         </div>
                       </div>
 
-                      {/* Statut Toggle Switch */}
-                      <button
-                        type="button"
-                        onClick={() => handleToggleStatus(plan)}
-                        disabled={isToggling}
-                        title={
-                          plan.is_active
-                            ? "Désactiver la formule"
-                            : "Activer la formule"
-                        }
-                        className="cursor-pointer transition-transform hover:scale-105 shrink-0 disabled:opacity-50"
-                      >
-                        {isToggling ? (
-                          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-brand-white/10 text-brand-white/60 border border-brand-white/15">
-                            <Loader2 size={12} className="animate-spin" />
-                            <span>Maj...</span>
-                          </div>
-                        ) : plan.is_active ? (
-                          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                            <ToggleRight size={14} className="text-emerald-400" />
-                            <span>Active</span>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-brand-white/10 text-brand-white/40 border border-brand-white/10">
-                            <ToggleLeft size={14} className="text-brand-white/40" />
-                            <span>Inactive</span>
-                          </div>
-                        )}
-                      </button>
+                      {/* Statut Toggle Switch (verrouillé pour la ligne historique Kid Boxing) */}
+                      {isProtectedKid ? (
+                        <div
+                          title="Ligne historique protégée — statut non modifiable ici"
+                          className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0"
+                        >
+                          <Lock size={11} />
+                          <span>Protégée</span>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleStatus(plan)}
+                          disabled={isToggling}
+                          title={
+                            plan.is_active
+                              ? "Désactiver la formule"
+                              : "Activer la formule"
+                          }
+                          className="cursor-pointer transition-transform hover:scale-105 shrink-0 disabled:opacity-50"
+                        >
+                          {isToggling ? (
+                            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-brand-white/10 text-brand-white/60 border border-brand-white/15">
+                              <Loader2 size={12} className="animate-spin" />
+                              <span>Maj...</span>
+                            </div>
+                          ) : plan.is_active ? (
+                            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                              <ToggleRight size={14} className="text-emerald-400" />
+                              <span>Active</span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-brand-white/10 text-brand-white/40 border border-brand-white/10">
+                              <ToggleLeft size={14} className="text-brand-white/40" />
+                              <span>Inactive</span>
+                            </div>
+                          )}
+                        </button>
+                      )}
                     </div>
+
+                    {/* Avertissement explicite pour la ligne historique kid_boxing_season */}
+                    {isProtectedKid && (
+                      <div className="mt-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1.5 text-xs text-amber-100">
+                        <p className="font-bold flex items-center gap-1.5 text-amber-300">
+                          <AlertCircle size={14} className="shrink-0" />
+                          Tarifs officiels gérés par le module Kid Boxing
+                        </p>
+                        <p className="text-[11px] text-amber-100/85 leading-relaxed">
+                          Cette ligne historique (<code className="font-mono">kid_boxing_season</code>) est conservée pour la compatibilité base de données et n&apos;est pas affichée au public. Tarifs publics en vigueur :{" "}
+                          <strong className="text-white">350 € / saison (Enfant seul)</strong> et{" "}
+                          <strong className="text-white">499 € / saison (Parent + Enfants)</strong>.
+                        </p>
+                      </div>
+                    )}
 
                     {/* Badges Type & Engagement */}
                     <div className="flex items-center gap-2 flex-wrap mt-3">
@@ -1024,10 +1079,15 @@ export default function AdminFormulesView({
                   <div className="pt-4 border-t border-brand-white/10 flex items-center justify-between gap-3">
                     <div>
                       <span className="text-[10px] uppercase font-bold text-brand-white/40 block">
-                        Tarif officiel
+                        {isProtectedKid ? "Tarif historique (non public)" : "Tarif officiel"}
                       </span>
                       <div className="flex items-baseline gap-1">
-                        <span className="text-2xl sm:text-3xl font-heading font-black text-brand-white">
+                        <span
+                          className={cn(
+                            "text-2xl sm:text-3xl font-heading font-black",
+                            isProtectedKid ? "text-brand-white/50 line-through" : "text-brand-white"
+                          )}
+                        >
                           {priceEuros} €
                         </span>
                         <span className="text-xs font-semibold text-brand-white/50">
@@ -1036,13 +1096,22 @@ export default function AdminFormulesView({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(plan)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-blue hover:bg-brand-blue-hover text-brand-black text-xs font-bold rounded-xl uppercase tracking-wider transition-colors cursor-pointer shadow-md shadow-brand-blue/20"
-                    >
-                      <Edit2 size={13} /> Modifier
-                    </button>
+                    {isProtectedKid ? (
+                      <Link
+                        href="/admin/kid-boxing"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 text-xs font-bold rounded-xl uppercase tracking-wider transition-colors"
+                      >
+                        <Lock size={13} /> Module Kid Boxing
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(plan)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-blue hover:bg-brand-blue-hover text-brand-black text-xs font-bold rounded-xl uppercase tracking-wider transition-colors cursor-pointer shadow-md shadow-brand-blue/20"
+                      >
+                        <Edit2 size={13} /> Modifier
+                      </button>
+                    )}
                   </div>
                 </div>
               );

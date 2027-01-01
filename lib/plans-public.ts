@@ -182,7 +182,7 @@ export function getPlanPeriodSuffix(plan: Pick<PublicPlan, "type" | "commitment"
   if (plan.type === "private" || plan.commitment === "monthly" || plan.code === "discovery_monthly") {
     return "/ mois";
   }
-  return "/ an";
+  return "/ saison";
 }
 
 export function getPlanCommitmentLabel(plan: Pick<PublicPlan, "type" | "commitment" | "code" | "tier">): string {
@@ -212,29 +212,47 @@ export function getPlanDisplayBadge(plan: PublicPlan): string {
   return plan.commitment === "annual" ? "Annuel" : "Mensuel";
 }
 
+export const LEGACY_GENERIC_PLAN_DESCRIPTION =
+  "Accès complet aux cours physiques du club Striking Camp";
+
+export const OFFICIAL_FALLBACK_PLAN_DESCRIPTIONS: Record<string, string> = {
+  adult_essential:
+    "La formule idéale pour s’entraîner régulièrement dans sa discipline de prédilection avec un encadrement technique rigoureux.",
+  adult_all_access:
+    "L’accès complet et illimité à l’ensemble des disciplines adultes pour progresser sur tous les aspects du combat.",
+  discovery_monthly:
+    "La liberté totale pour s’entraîner en accès illimité renouvelable chaque mois sans engagement de durée.",
+  priv_monthly_12:
+    "Un accompagnement personnalisé pour travailler votre technique, progresser à votre rythme et atteindre vos objectifs.",
+  priv_monthly_8:
+    "Un accompagnement personnalisé pour travailler votre technique, progresser à votre rythme et atteindre vos objectifs.",
+  priv_annual_12:
+    "Un suivi individuel sur la durée pour construire une progression solide et développer pleinement votre potentiel.",
+  priv_annual_8:
+    "Un suivi individuel sur la durée pour construire une progression solide et développer pleinement votre potentiel.",
+};
+
 /**
  * Retourne la description administrée dans `public.plans` en priorité.
- * Repli uniquement lorsque `plan.description` est vide/null en base.
+ * Si la colonne est vide ou contient encore l'ancien texte générique non personnalisé,
+ * bascule proprement sur les descriptions commerciales officielles en fallback.
  */
 export function getPlanDisplayDescription(plan: PublicPlan): string {
-  if (plan.description && plan.description.trim() !== "") {
-    return plan.description.trim();
+  const rawDesc = plan.description?.trim() || "";
+  if (rawDesc !== "" && rawDesc !== LEGACY_GENERIC_PLAN_DESCRIPTION) {
+    return rawDesc;
   }
   const code = (plan.code || "").toLowerCase();
-  if (code === "adult_essential") {
-    return "Entraînement régulier dans votre discipline de prédilection (dont Lady Striking au choix) en groupe réduit.";
-  }
-  if (code === "adult_all_access") {
-    return "Accès complet et illimité à l'ensemble des disciplines adultes pour progresser sur tous les aspects du combat.";
-  }
-  if (code === "discovery_monthly" || plan.tier === "adult_monthly") {
-    return "Accès illimité aux cours adultes pendant 30 jours, renouvelable chaque mois sans engagement de durée.";
-  }
-  if (plan.type === "private" && plan.commitment === "annual") {
-    return "Des séances en petit effectif de 4 à 6 pratiquants toute l'année, avec un accompagnement technique individualisé.";
+  if (code && OFFICIAL_FALLBACK_PLAN_DESCRIPTIONS[code]) {
+    return OFFICIAL_FALLBACK_PLAN_DESCRIPTIONS[code];
   }
   if (plan.type === "private") {
-    return "Des séances en petit effectif de 4 à 6 pratiquants au mois le mois, avec un accompagnement technique individualisé.";
+    return plan.commitment === "annual"
+      ? OFFICIAL_FALLBACK_PLAN_DESCRIPTIONS.priv_annual_12
+      : OFFICIAL_FALLBACK_PLAN_DESCRIPTIONS.priv_monthly_12;
+  }
+  if (plan.commitment === "monthly" || plan.tier === "adult_monthly") {
+    return OFFICIAL_FALLBACK_PLAN_DESCRIPTIONS.discovery_monthly;
   }
   return "Formule d'entraînement encadrée au Striking Camp Marseille.";
 }

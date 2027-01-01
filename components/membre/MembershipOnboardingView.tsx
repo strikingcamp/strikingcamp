@@ -30,6 +30,7 @@ import {
   getPlanDisplayBadge,
   getPlanDisplayDescription,
   getPlanDisplayFeatures,
+  getPlanPeriodSuffix,
   isLegacyKidBoxingPlan,
   isPublicCreditPack,
   mergePackWithPublicPlan,
@@ -774,21 +775,18 @@ export default function MembershipOnboardingView() {
                 plan.code === "lady_striking_annual" ||
                 plan.name.toLowerCase().includes("lady");
 
-              let periodLabel = "/ AN";
+              const periodLabel = getPlanPeriodSuffix(normalizedPlan);
               let commitmentLabel = "ENGAGEMENT ANNUEL";
 
               if (isMonthlyNoCommitment) {
-                periodLabel = "/ MOIS";
                 commitmentLabel = "SANS ENGAGEMENT (30 JOURS)";
               } else if (isPriv) {
-                periodLabel = "/ MOIS";
                 commitmentLabel =
                   plan.commitment === "annual"
                     ? "ENGAGEMENT ANNUEL"
-                    : "ENGAGEMENT MENSUEL";
+                    : "SANS ENGAGEMENT";
               } else if (plan.commitment === "monthly") {
-                periodLabel = "/ MOIS";
-                commitmentLabel = "ENGAGEMENT MENSUEL";
+                commitmentLabel = "SANS ENGAGEMENT";
               }
 
               const badgeText = getPlanDisplayBadge(normalizedPlan);
@@ -954,17 +952,15 @@ export default function MembershipOnboardingView() {
             {(() => {
               const selectedPlan = plans.find((p) => p.id === selectedPlanId);
               if (!selectedPlan) return null;
+              const normalizedSelectedPlan = normalizePublicPlanRow(
+                selectedPlan as unknown as Record<string, unknown>
+              );
               const isSelectedMonthlyNoCommit =
                 selectedPlan.code === "discovery_monthly" ||
                 selectedPlan.tier === "adult_monthly";
               const isSelectedAnnual =
                 selectedPlan.commitment === "annual" && !isSelectedMonthlyNoCommit;
-              const isSelectedPriv =
-                selectedPlan.allows_private || selectedPlan.type === "private";
-              const selectedSuffix =
-                isSelectedMonthlyNoCommit || isSelectedPriv || selectedPlan.commitment === "monthly"
-                  ? "/ mois"
-                  : "/ saison";
+              const selectedSuffix = getPlanPeriodSuffix(normalizedSelectedPlan);
 
               return (
                 <div className="rounded-2xl bg-[#0a1120] border border-brand-white/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">

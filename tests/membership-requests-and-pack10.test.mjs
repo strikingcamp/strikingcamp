@@ -213,7 +213,7 @@ runTest("Le Pack 10 séances existe dans la configuration SESSION_PACKS", () => 
   const pack = SESSION_PACKS.pack_10_small_group;
   assert.ok(pack, "Pack 10 doit être défini");
   assert.equal(pack.planCode, "pack_10_small_group");
-  assert.equal(pack.name, "Pack 10 séances — Small Group");
+  assert.equal(pack.name, "Pack 10 séances — Cours Adultes");
   assert.equal(pack.priceEuros, 180);
   assert.equal(pack.priceCents, 18000);
   assert.equal(pack.totalCredits, 10);
