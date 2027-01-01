@@ -292,6 +292,14 @@ export function validateKidBoxingRegistrationInput(
     });
   }
 
+  if (input.formulaCode === "parent_child" && parentsCount > 1) {
+    return {
+      ok: false,
+      code: "TOO_MANY_PARENTS",
+      error: "Un seul parent responsable est autorisé par dossier familial Kid Boxing.",
+    };
+  }
+
   const pricingRes = computeKidBoxingPricing({
     formulaCode: input.formulaCode,
     parentsCount,
@@ -326,4 +334,271 @@ export function validateKidBoxingRegistrationInput(
       rpcParticipants,
     },
   };
+}
+
+export type KidBoxingPublicFormulaCode = "child_only" | "parent_child";
+
+export interface KidBoxingChildFormInput {
+  id: string;
+  firstName: string;
+  lastName: string;
+  birthDate: string;
+}
+
+export interface KidBoxingSingleParentFormInput {
+  formulaCode: KidBoxingPublicFormulaCode;
+  parent: {
+    firstName: string;
+    lastName: string;
+    phone: string;
+    email: string;
+    birthDate?: string;
+  };
+  children: KidBoxingChildFormInput[];
+  hasSelectedSlot: boolean;
+  consentRgpd: boolean;
+  consentRules: boolean;
+}
+
+export interface KidBoxingSingleParentFieldErrors {
+  parent: {
+    firstName?: string;
+    lastName?: string;
+    phone?: string;
+    email?: string;
+    birthDate?: string;
+  };
+  children: Record<
+    string,
+    {
+      firstName?: string;
+      lastName?: string;
+      birthDate?: string;
+    }
+  >;
+  slot?: string;
+  consents?: string;
+  summary?: string;
+}
+
+/**
+ * Construit le tableau `participants` conforme au schéma Supabase existant
+ * à partir d'un seul parent responsable et d'un ou plusieurs enfants :
+ * - `child_only` : uniquement les enfants (`parents_count = 0`).
+ * - `parent_child` : le parent responsable (pratiquant, `parents_count = 1`) + les enfants.
+ */
+export function buildKidBoxingSingleParentParticipants(
+  formulaCode: KidBoxingPublicFormulaCode,
+  parent: { firstName: string; lastName: string; birthDate?: string },
+  children: Array<{ firstName: string; lastName: string; birthDate: string }>
+): KidBoxingParticipantInput[] {
+  const normalizedChildren: KidBoxingParticipantInput[] = children.map((child) => ({
+    role: "child",
+    firstName: child.firstName.trim(),
+    lastName: child.lastName.trim(),
+    birthDate: child.birthDate.trim(),
+  }));
+
+  if (formulaCode === "parent_child") {
+    return [
+      {
+        role: "parent",
+        firstName: parent.firstName.trim(),
+        lastName: parent.lastName.trim(),
+        birthDate: (parent.birthDate || "").trim(),
+      },
+      ...normalizedChildren,
+    ];
+  }
+
+  return normalizedChildren;
+}
+
+export type KidBoxingParentStepErrors = KidBoxingSingleParentFieldErrors["parent"];
+export type KidBoxingChildrenStepErrors = KidBoxingSingleParentFieldErrors["children"];
+
+/**
+ * Valide l'étape 2 (Parent responsable) avant passage à l'étape suivante.
+ * - `Enfant seul` : Prénom, Nom, Téléphone, Adresse e-mail (sans date de naissance).
+ * - `Parent + Enfants` : + Date de naissance majeure (18 à 100 ans).
+ */
+export function validateKidBoxingParentStep(
+  formulaCode: KidBoxingPublicFormulaCode,
+  parent: KidBoxingSingleParentFormInput["parent"]
+): { ok: true } | { ok: false; errors: KidBoxingParentStepErrors } {
+  const errors: KidBoxingParentStepErrors = {};
+
+  const pFirst = (parent.firstName || "").trim();
+  const pLast = (parent.lastName || "").trim();
+  const pPhone = (parent.phone || "").trim();
+  const pEmail = (parent.email || "").trim().toLowerCase();
+  const pBirth = (parent.birthDate || "").trim();
+
+  if (pFirst.length < 2) {
+    errors.firstName = "Veuillez renseigner le prénom (min. 2 caractères).";
+  }
+  if (pLast.length < 2) {
+    errors.lastName = "Veuillez renseigner le nom (min. 2 caractères).";
+  }
+  if (pPhone.replace(/[^0-9+]/g, "").length < 8) {
+    errors.phone = "Veuillez renseigner un numéro de téléphone valide.";
+  }
+  if (!isValidEmail(pEmail)) {
+    errors.email = "Veuillez renseigner une adresse e-mail valide.";
+  }
+
+  if (formulaCode === "parent_child") {
+    if (!isValidBirthDate(pBirth)) {
+      errors.birthDate = "Veuillez renseigner une date de naissance valide.";
+    } else {
+      const parentAge = computeAgeYears(pBirth);
+      if (
+        parentAge === null ||
+        parentAge < KID_BOXING_PARENT_MIN_AGE ||
+        parentAge > KID_BOXING_PARENT_MAX_AGE
+      ) {
+        errors.birthDate = `Le parent pratiquant doit être majeur (${KID_BOXING_PARENT_MIN_AGE} à ${KID_BOXING_PARENT_MAX_AGE} ans).`;
+      }
+    }
+  }
+
+  return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true };
+}
+
+/**
+ * Valide l'étape 3 (Enfants : 1 à 8 cartes) avant passage au récapitulatif final.
+ * Utilise les paramètres d'âge dynamiques issus de Supabase.
+ */
+export function validateKidBoxingChildrenStep(
+  children: KidBoxingChildFormInput[],
+  ageSettings?: Pick<KidBoxingAgeSettings, "minChildAge" | "maxChildAge" | "ageRestrictionEnabled">
+): { ok: true } | { ok: false; errors: KidBoxingChildrenStepErrors; summary?: string } {
+  const errors: KidBoxingChildrenStepErrors = {};
+
+  const hasValidDynamicRange =
+    ageSettings &&
+    Number.isInteger(ageSettings.minChildAge) &&
+    Number.isInteger(ageSettings.maxChildAge) &&
+    typeof ageSettings.ageRestrictionEnabled === "boolean" &&
+    ageSettings.minChildAge >= 1 &&
+    ageSettings.maxChildAge <= 17 &&
+    ageSettings.minChildAge <= ageSettings.maxChildAge;
+
+  const effectiveAgeEnabled = hasValidDynamicRange
+    ? ageSettings.ageRestrictionEnabled
+    : true;
+  const effectiveMinChildAge = hasValidDynamicRange
+    ? ageSettings.minChildAge
+    : KID_BOXING_CHILD_MIN_AGE;
+  const effectiveMaxChildAge = hasValidDynamicRange
+    ? ageSettings.maxChildAge
+    : KID_BOXING_CHILD_MAX_AGE;
+
+  if (!Array.isArray(children) || children.length === 0) {
+    return { ok: false, errors, summary: "Veuillez renseigner au moins un enfant." };
+  }
+
+  if (children.length > 8) {
+    return {
+      ok: false,
+      errors,
+      summary: "Vous pouvez inscrire jusqu'à 8 enfants maximum par dossier familial.",
+    };
+  }
+
+  const seenChildren = new Set<string>();
+  for (const child of children) {
+    const cErrors: { firstName?: string; lastName?: string; birthDate?: string } = {};
+    const cFirst = (child.firstName || "").trim();
+    const cLast = (child.lastName || "").trim();
+    const cBirth = (child.birthDate || "").trim();
+
+    if (cFirst.length < 2) {
+      cErrors.firstName = "Prénom obligatoire (min. 2 caractères).";
+    }
+    if (cLast.length < 2) {
+      cErrors.lastName = "Nom obligatoire (min. 2 caractères).";
+    }
+    if (!isValidBirthDate(cBirth)) {
+      cErrors.birthDate = "Date de naissance valide obligatoire.";
+    } else if (effectiveAgeEnabled) {
+      const childAge = computeAgeYears(cBirth);
+      if (
+        childAge === null ||
+        childAge < effectiveMinChildAge ||
+        childAge > effectiveMaxChildAge
+      ) {
+        cErrors.birthDate = `L'enfant doit avoir entre ${effectiveMinChildAge} et ${effectiveMaxChildAge} ans inclus.`;
+      }
+    }
+
+    if (cFirst.length >= 2 && cLast.length >= 2 && isValidBirthDate(cBirth)) {
+      const key = `${cFirst.toLowerCase()}|${cLast.toLowerCase()}|${cBirth}`;
+      if (seenChildren.has(key)) {
+        cErrors.firstName = "Cet enfant est déjà présent dans ce dossier.";
+      } else {
+        seenChildren.add(key);
+      }
+    }
+
+    if (cErrors.firstName || cErrors.lastName || cErrors.birthDate) {
+      errors[child.id] = cErrors;
+    }
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return {
+      ok: false,
+      errors,
+      summary: "Veuillez corriger les informations des enfants indiqués ci-dessus.",
+    };
+  }
+
+  return { ok: true };
+}
+
+/**
+ * Valide l'ensemble du formulaire public simplifié (1 parent responsable + 1 à 8 enfants)
+ * avec les mêmes règles métier que le serveur.
+ */
+export function validateKidBoxingSingleParentForm(
+  form: KidBoxingSingleParentFormInput,
+  ageSettings?: Pick<KidBoxingAgeSettings, "minChildAge" | "maxChildAge" | "ageRestrictionEnabled">
+): { ok: true } | { ok: false; errors: KidBoxingSingleParentFieldErrors } {
+  const parentValidation = validateKidBoxingParentStep(form.formulaCode, form.parent);
+  const childrenValidation = validateKidBoxingChildrenStep(form.children, ageSettings);
+
+  const errors: KidBoxingSingleParentFieldErrors = {
+    parent: parentValidation.ok ? {} : parentValidation.errors,
+    children: childrenValidation.ok ? {} : childrenValidation.errors,
+    summary: childrenValidation.ok ? undefined : childrenValidation.summary,
+  };
+
+  if (!form.hasSelectedSlot) {
+    errors.slot =
+      "Aucun créneau Kid Boxing actif n'est disponible pour l'inscription. Contactez le club au 06 14 95 88 49.";
+  }
+
+  if (!form.consentRgpd || !form.consentRules) {
+    errors.consents =
+      "Veuillez accepter le règlement intérieur et la politique de confidentialité (RGPD).";
+  }
+
+  const hasParentError = Object.keys(errors.parent).length > 0;
+  const hasChildError = Object.keys(errors.children).length > 0;
+  const hasAnyError =
+    hasParentError ||
+    hasChildError ||
+    Boolean(errors.slot) ||
+    Boolean(errors.consents) ||
+    Boolean(errors.summary);
+
+  if (hasAnyError) {
+    if (!errors.summary) {
+      errors.summary = "Veuillez vérifier les champs indiqués ci-dessus avant de valider.";
+    }
+    return { ok: false, errors };
+  }
+
+  return { ok: true };
 }

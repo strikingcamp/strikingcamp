@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
+  ArrowLeft,
+  ArrowRight,
   Calendar,
   Check,
   CheckCircle2,
@@ -11,11 +13,12 @@ import {
   CreditCard,
   Info,
   Loader2,
+  Pencil,
   Plus,
   ShieldCheck,
   Trash2,
+  User,
   UserPlus,
-  Users,
 } from "lucide-react";
 import { createKidBoxingRegistrationAction } from "@/app/kid-boxing/actions";
 import {
@@ -24,13 +27,58 @@ import {
   KID_BOXING_FORMULAS,
 } from "@/lib/kid-boxing/pricing";
 import {
+  buildKidBoxingSingleParentParticipants,
+  validateKidBoxingChildrenStep,
+  validateKidBoxingParentStep,
+  validateKidBoxingSingleParentForm,
+  type KidBoxingChildFormInput,
+  type KidBoxingPublicFormulaCode,
+  type KidBoxingSingleParentFieldErrors,
+} from "@/lib/kid-boxing/validation";
+import {
   KID_BOXING_SEASON,
-  type KidBoxingFormulaCode,
   type KidBoxingInstallmentsCount,
-  type KidBoxingParticipantInput,
   type KidBoxingSlotCode,
 } from "@/lib/kid-boxing/types";
 import type { DynamicKidBoxingSlot } from "@/lib/supabase/dynamic-schedule";
+
+const MAX_CHILDREN = 8;
+
+type WizardStep = 1 | 2 | 3 | 4;
+
+const WIZARD_STEPS: Array<{ step: WizardStep; shortTitle: string; title: string }> = [
+  { step: 1, shortTitle: "Formule", title: "Formule & paiement" },
+  { step: 2, shortTitle: "Parent", title: "Parent responsable" },
+  { step: 3, shortTitle: "Enfants", title: "Enfants" },
+  { step: 4, shortTitle: "Récapitulatif", title: "Récapitulatif & confirmation" },
+];
+
+const PUBLIC_FORMULA_OPTIONS: Array<{
+  code: KidBoxingPublicFormulaCode;
+  displayName: string;
+  subtitle: string;
+}> = [
+  {
+    code: "child_only",
+    displayName: "Enfant seul",
+    subtitle: "Inscription d'un ou plusieurs enfants, encadrés sous la responsabilité d'un parent.",
+  },
+  {
+    code: "parent_child",
+    displayName: "Parent + Enfants",
+    subtitle: "Le parent responsable pratique en binôme avec son ou ses enfants.",
+  },
+];
+
+const INSTALLMENT_CHOICES: Array<{
+  count: KidBoxingInstallmentsCount;
+  label: string;
+  caption: string;
+}> = [
+  { count: 1, label: "Paiement en 1 fois", caption: "Règlement unique au club" },
+  { count: 2, label: "Paiement en 2 fois", caption: "Échelonné sans frais" },
+  { count: 3, label: "Paiement en 3 fois", caption: "Échelonné sans frais" },
+];
 
 interface CreatedRegistrationFeedback {
   id: string;
@@ -62,48 +110,19 @@ interface KidBoxingRegistrationFlowProps {
   scheduleLoadError?: boolean;
 }
 
-function makeEmptyParticipant(role: "parent" | "child"): KidBoxingParticipantInput {
+function makeEmptyChild(id: string): KidBoxingChildFormInput {
   return {
-    role,
+    id,
     firstName: "",
     lastName: "",
     birthDate: "",
-    medicalNotes: "",
   };
 }
 
-function buildParticipantsForFormula(
-  formula: KidBoxingFormulaCode,
-  current: KidBoxingParticipantInput[]
-): KidBoxingParticipantInput[] {
-  const existingParents = current.filter((p) => p.role === "parent");
-  const existingChildren = current.filter((p) => p.role === "child");
-
-  if (formula === "child_only") {
-    const children =
-      existingChildren.length > 0 ? existingChildren : [makeEmptyParticipant("child")];
-    return children;
-  }
-
-  if (formula === "family_pack") {
-    const parents = [
-      existingParents[0] ?? makeEmptyParticipant("parent"),
-      existingParents[1] ?? makeEmptyParticipant("parent"),
-    ];
-    const children = [
-      existingChildren[0] ?? makeEmptyParticipant("child"),
-      existingChildren[1] ?? makeEmptyParticipant("child"),
-      existingChildren[2] ?? makeEmptyParticipant("child"),
-    ];
-    return [...parents, ...children];
-  }
-
-  // parent_child
-  const parents =
-    existingParents.length > 0 ? existingParents : [makeEmptyParticipant("parent")];
-  const children =
-    existingChildren.length > 0 ? existingChildren : [makeEmptyParticipant("child")];
-  return [...parents, ...children];
+function formatBirthDateFr(isoDate: string): string {
+  const match = isoDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return isoDate;
+  return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
 export default function KidBoxingRegistrationFlow({
@@ -113,139 +132,258 @@ export default function KidBoxingRegistrationFlow({
   scheduleLoadError = false,
 }: KidBoxingRegistrationFlowProps) {
   const selectableSlots = useMemo(() => dynamicSlots, [dynamicSlots]);
+  const nextChildIdRef = useRef(2);
+  const topAnchorRef = useRef<HTMLDivElement | null>(null);
 
-  const [formulaCode, setFormulaCode] = useState<KidBoxingFormulaCode>("parent_child");
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(
-    () => selectableSlots[0]?.id ?? null
-  );
-  const [installmentsCount, setInstallmentsCount] = useState<KidBoxingInstallmentsCount>(1);
-
-  const selectedSlot = useMemo(
-    () => selectableSlots.find((s) => s.id === selectedTemplateId) || null,
-    [selectableSlots, selectedTemplateId]
-  );
+  // Association technique automatique au template Kid Boxing actif principal de Supabase
+  // (organisation hebdomadaire unique regroupant les entraînements actifs sans sélection manuelle)
+  const selectedSlot = selectableSlots[0] ?? null;
   const slotCode: KidBoxingSlotCode | null = selectedSlot
     ? selectedSlot.legacySlotCode ?? selectedSlot.dynamicSlotCode
     : null;
 
-  // Responsable légal
-  const [guardianFirstName, setGuardianFirstName] = useState(initialGuardian?.firstName || "");
-  const [guardianLastName, setGuardianLastName] = useState(initialGuardian?.lastName || "");
-  const [guardianEmail, setGuardianEmail] = useState(initialGuardian?.email || "");
-  const [guardianPhone, setGuardianPhone] = useState(initialGuardian?.phone || "");
-  const [guardianAddress, setGuardianAddress] = useState("");
-  const [emergencyContactName, setEmergencyContactName] = useState("");
-  const [emergencyContactPhone, setEmergencyContactPhone] = useState("");
+  // Navigation 4 étapes (une seule étape visible à la fois)
+  const [currentStep, setCurrentStep] = useState<WizardStep>(1);
+
+  // Étape 1 : Formule & modalité de paiement
+  const [formulaCode, setFormulaCode] = useState<KidBoxingPublicFormulaCode>("parent_child");
+  const [installmentsCount, setInstallmentsCount] = useState<KidBoxingInstallmentsCount>(1);
+
+  // Étape 2 : Parent responsable (bloc unique)
+  const [parentFirstName, setParentFirstName] = useState(initialGuardian?.firstName || "");
+  const [parentLastName, setParentLastName] = useState(initialGuardian?.lastName || "");
+  const [parentPhone, setParentPhone] = useState(initialGuardian?.phone || "");
+  const [parentEmail, setParentEmail] = useState(initialGuardian?.email || "");
+  const [parentBirthDate, setParentBirthDate] = useState("");
+
+  // Étape 3 : Enfants (1 par défaut, ajout/suppression jusqu'à 8)
+  const [children, setChildren] = useState<KidBoxingChildFormInput[]>(() => [
+    makeEmptyChild("child-1"),
+  ]);
+
+  // Étape 4 : Consentements obligatoires
   const [consentRgpd, setConsentRgpd] = useState(false);
   const [consentRules, setConsentRules] = useState(false);
 
-  // Participants (parents + enfants)
-  const [participants, setParticipants] = useState<KidBoxingParticipantInput[]>(() =>
-    buildParticipantsForFormula("parent_child", [])
-  );
-
-  // États d'envoi
+  // Validation & soumission
+  const [fieldErrors, setFieldErrors] = useState<KidBoxingSingleParentFieldErrors | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitStepLabel, setSubmitStepLabel] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [createdFeedback, setCreatedFeedback] = useState<CreatedRegistrationFeedback | null>(null);
 
-  const parentsList = useMemo(
-    () => participants.map((p, idx) => ({ p, idx })).filter((item) => item.p.role === "parent"),
-    [participants]
-  );
-  const childrenList = useMemo(
-    () => participants.map((p, idx) => ({ p, idx })).filter((item) => item.p.role === "child"),
-    [participants]
-  );
-
+  const practicingParentsCount = formulaCode === "parent_child" ? 1 : 0;
   const formulaDef = KID_BOXING_FORMULAS[formulaCode];
+  const formulaDisplayName =
+    formulaCode === "child_only" ? "Enfant seul" : "Parent + Enfants";
 
-  const pricingPreview = useMemo(() => {
+  // Calcul tarifaire exact (affiché UNIQUEMENT à l'étape 4 — Récapitulatif final)
+  const pricingSummary = useMemo(() => {
     const res = computeKidBoxingPricing({
       formulaCode,
-      parentsCount: parentsList.length,
-      childrenCount: childrenList.length,
+      parentsCount: practicingParentsCount,
+      childrenCount: children.length,
       installmentsCount,
     });
     return res.ok ? res.breakdown : null;
-  }, [formulaCode, parentsList.length, childrenList.length, installmentsCount]);
+  }, [formulaCode, practicingParentsCount, children.length, installmentsCount]);
 
-  const installmentOptions = useMemo(() => {
-    const options: Array<{ count: KidBoxingInstallmentsCount; amounts: number[] }> = [];
-    for (const count of [1, 2, 3] as KidBoxingInstallmentsCount[]) {
-      const res = computeKidBoxingPricing({
-        formulaCode,
-        parentsCount: parentsList.length,
-        childrenCount: childrenList.length,
-        installmentsCount: count,
-      });
-      if (res.ok) {
-        options.push({
-          count,
-          amounts: res.breakdown.installments.map((i) => i.amountCents),
-        });
-      }
+  const scrollToWizardTop = () => {
+    if (topAnchorRef.current) {
+      topAnchorRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-    return options;
-  }, [formulaCode, parentsList.length, childrenList.length]);
+  };
 
-  const handleFormulaChange = (nextFormula: KidBoxingFormulaCode) => {
+  const clearParentFieldError = (
+    field: keyof KidBoxingSingleParentFieldErrors["parent"]
+  ) => {
+    if (!fieldErrors?.parent[field]) return;
+    setFieldErrors((prev) => {
+      if (!prev) return null;
+      const nextParent = { ...prev.parent };
+      delete nextParent[field];
+      return { ...prev, parent: nextParent };
+    });
+  };
+
+  const clearChildFieldError = (
+    childId: string,
+    field: "firstName" | "lastName" | "birthDate"
+  ) => {
+    if (!fieldErrors?.children[childId]?.[field]) return;
+    setFieldErrors((prev) => {
+      if (!prev) return null;
+      const currentChildErrors = prev.children[childId];
+      if (!currentChildErrors) return prev;
+      const nextChildErrors = { ...currentChildErrors };
+      delete nextChildErrors[field];
+      const nextChildren = { ...prev.children };
+      if (Object.keys(nextChildErrors).length === 0) {
+        delete nextChildren[childId];
+      } else {
+        nextChildren[childId] = nextChildErrors;
+      }
+      return { ...prev, children: nextChildren };
+    });
+  };
+
+  const handleFormulaChange = (nextFormula: KidBoxingPublicFormulaCode) => {
     setFormulaCode(nextFormula);
-    setParticipants((prev) => buildParticipantsForFormula(nextFormula, prev));
+    setFormError(null);
+    if (nextFormula === "child_only") {
+      clearParentFieldError("birthDate");
+    }
+  };
+
+  const updateChild = (
+    childId: string,
+    field: "firstName" | "lastName" | "birthDate",
+    value: string
+  ) => {
+    setChildren((prev) =>
+      prev.map((item) => (item.id === childId ? { ...item, [field]: value } : item))
+    );
+    clearChildFieldError(childId, field);
     setFormError(null);
   };
 
-  const updateParticipant = (
-    index: number,
-    field: keyof KidBoxingParticipantInput,
-    value: string
-  ) => {
-    setParticipants((prev) =>
-      prev.map((item, i) => (i === index ? { ...item, [field]: value } : item))
-    );
+  const addChild = () => {
+    if (children.length >= MAX_CHILDREN) return;
+    const newId = `child-${nextChildIdRef.current++}`;
+    setChildren((prev) => [...prev, makeEmptyChild(newId)]);
+    setFormError(null);
   };
 
-  const addParticipant = (role: "parent" | "child") => {
-    if (formulaCode === "family_pack") return;
-    if (role === "parent" && (!formulaDef.allowExtraParents || parentsList.length >= 4)) return;
-    if (role === "child" && (!formulaDef.allowExtraChildren || childrenList.length >= 8)) return;
-    setParticipants((prev) => [...prev, makeEmptyParticipant(role)]);
+  const removeChild = (childId: string) => {
+    if (children.length <= 1) return;
+    setChildren((prev) => prev.filter((item) => item.id !== childId));
+    setFieldErrors((prev) => {
+      if (!prev || !prev.children[childId]) return prev;
+      const nextChildren = { ...prev.children };
+      delete nextChildren[childId];
+      return { ...prev, children: nextChildren };
+    });
+    setFormError(null);
   };
 
-  const removeParticipant = (index: number) => {
-    if (formulaCode === "family_pack") return;
-    const target = participants[index];
-    if (!target) return;
-    if (target.role === "parent" && formulaCode === "parent_child" && parentsList.length <= 1) {
+  const goToStep = (target: WizardStep) => {
+    setFormError(null);
+    setCurrentStep(target);
+    scrollToWizardTop();
+  };
+
+  const handleNextStep = () => {
+    setFormError(null);
+
+    if (currentStep === 1) {
+      if (scheduleLoadError || !selectedSlot || !slotCode) {
+        setFormError(
+          "Aucun créneau Kid Boxing actif n'est disponible pour l'inscription. Contactez le club au 06 14 95 88 49."
+        );
+        return;
+      }
+      goToStep(2);
       return;
     }
-    if (target.role === "child" && childrenList.length <= 1) {
+
+    if (currentStep === 2) {
+      const parentCheck = validateKidBoxingParentStep(formulaCode, {
+        firstName: parentFirstName,
+        lastName: parentLastName,
+        phone: parentPhone,
+        email: parentEmail,
+        birthDate: parentBirthDate,
+      });
+      if (!parentCheck.ok) {
+        setFieldErrors((prev) => ({
+          parent: parentCheck.errors,
+          children: prev?.children || {},
+        }));
+        setFormError("Veuillez compléter correctement les informations du parent responsable.");
+        return;
+      }
+      setFieldErrors((prev) => (prev ? { ...prev, parent: {} } : null));
+      goToStep(3);
       return;
     }
-    setParticipants((prev) => prev.filter((_, i) => i !== index));
+
+    if (currentStep === 3) {
+      const childrenCheck = validateKidBoxingChildrenStep(children, ageSettings);
+      if (!childrenCheck.ok) {
+        setFieldErrors((prev) => ({
+          parent: prev?.parent || {},
+          children: childrenCheck.errors,
+          summary: childrenCheck.summary,
+        }));
+        setFormError(
+          childrenCheck.summary || "Veuillez vérifier les informations des enfants avant de continuer."
+        );
+        return;
+      }
+      setFieldErrors((prev) => (prev ? { ...prev, children: {}, summary: undefined } : null));
+      goToStep(4);
+    }
   };
 
-  const copyGuardianToFirstParent = () => {
-    const firstParent = parentsList[0];
-    if (!firstParent) return;
-    setParticipants((prev) =>
-      prev.map((item, i) =>
-        i === firstParent.idx
-          ? {
-              ...item,
-              firstName: guardianFirstName.trim() || item.firstName,
-              lastName: guardianLastName.trim() || item.lastName,
-            }
-          : item
-      )
-    );
+  const handlePreviousStep = () => {
+    setFormError(null);
+    if (currentStep > 1) {
+      goToStep((currentStep - 1) as WizardStep);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
+    if (currentStep !== 4) {
+      handleNextStep();
+      return;
+    }
+
     setFormError(null);
+
+    const fullValidation = validateKidBoxingSingleParentForm(
+      {
+        formulaCode,
+        parent: {
+          firstName: parentFirstName,
+          lastName: parentLastName,
+          phone: parentPhone,
+          email: parentEmail,
+          birthDate: parentBirthDate,
+        },
+        children,
+        hasSelectedSlot: Boolean(slotCode && selectedSlot),
+        consentRgpd,
+        consentRules,
+      },
+      ageSettings
+    );
+
+    if (!fullValidation.ok) {
+      setFieldErrors(fullValidation.errors);
+      if (Object.keys(fullValidation.errors.parent).length > 0) {
+        setCurrentStep(2);
+        setFormError("Veuillez vérifier les informations du parent responsable.");
+        scrollToWizardTop();
+        return;
+      }
+      if (Object.keys(fullValidation.errors.children).length > 0) {
+        setCurrentStep(3);
+        setFormError("Veuillez vérifier les informations des enfants.");
+        scrollToWizardTop();
+        return;
+      }
+      setFormError(
+        fullValidation.errors.slot ||
+          fullValidation.errors.consents ||
+          fullValidation.errors.summary ||
+          "Veuillez vérifier les champs indiqués ci-dessus."
+      );
+      return;
+    }
+
+    setFieldErrors(null);
 
     if (!slotCode || !selectedSlot) {
       setFormError(
@@ -254,13 +392,23 @@ export default function KidBoxingRegistrationFlow({
       return;
     }
 
-    if (!pricingPreview) {
+    if (!pricingSummary) {
       setFormError("La composition familiale ne correspond pas à la formule sélectionnée.");
       return;
     }
 
+    const participants = buildKidBoxingSingleParentParticipants(
+      formulaCode,
+      {
+        firstName: parentFirstName,
+        lastName: parentLastName,
+        birthDate: parentBirthDate,
+      },
+      children
+    );
+
     setSubmitting(true);
-    setSubmitStepLabel("Enregistrement sécurisé de votre demande d'inscription…");
+    setSubmitStepLabel("Enregistrement sécurisé de votre dossier familial…");
 
     try {
       const createRes = await createKidBoxingRegistrationAction({
@@ -270,13 +418,10 @@ export default function KidBoxingRegistrationFlow({
         installmentsCount,
         paymentMethod: "manual_pending",
         guardian: {
-          firstName: guardianFirstName,
-          lastName: guardianLastName,
-          email: guardianEmail,
-          phone: guardianPhone,
-          address: guardianAddress,
-          emergencyContactName,
-          emergencyContactPhone,
+          firstName: parentFirstName,
+          lastName: parentLastName,
+          email: parentEmail,
+          phone: parentPhone,
           consentRgpd,
           consentRules,
         },
@@ -301,6 +446,7 @@ export default function KidBoxingRegistrationFlow({
         installments: created.installments,
         confirmationEmailSent: created.confirmationEmailSent,
       });
+      scrollToWizardTop();
     } catch (err: unknown) {
       setFormError(
         err instanceof Error ? err.message : "Une erreur technique inattendue est survenue."
@@ -314,7 +460,10 @@ export default function KidBoxingRegistrationFlow({
   // Écran de confirmation post-envoi : dossier enregistré en attente de validation administrative
   if (createdFeedback) {
     return (
-      <div className="bg-[#0c1322] border border-brand-blue/30 rounded-2xl p-6 sm:p-8 space-y-6">
+      <div
+        ref={topAnchorRef}
+        className="max-w-3xl mx-auto bg-[#0c1322] border border-brand-blue/30 rounded-2xl p-6 sm:p-8 space-y-6"
+      >
         <div className="flex items-start gap-4">
           <div className="w-12 h-12 rounded-xl bg-brand-blue/15 border border-brand-blue/30 flex items-center justify-center shrink-0">
             <Clock className="w-6 h-6 text-brand-blue" />
@@ -342,7 +491,7 @@ export default function KidBoxingRegistrationFlow({
             <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
               Un e-mail confirmant la réception de votre dossier a été envoyé à{" "}
-              <strong className="text-white">{guardianEmail}</strong>.
+              <strong className="text-white">{parentEmail}</strong>.
             </p>
           </div>
         ) : (
@@ -422,682 +571,940 @@ export default function KidBoxingRegistrationFlow({
     );
   }
 
-  return (
-    <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-      {/* Colonne principale : Formulaire unique en 8 sections claires */}
-      <div className="lg:col-span-8 space-y-6">
-        {/* ── 1. CHOIX DE LA FORMULE ─────────────────────────────────────── */}
-        <section className="bg-[#0c1322] border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
-          <div className="flex items-center gap-3">
-            <span className="w-7 h-7 rounded-full bg-brand-blue/15 text-brand-blue border border-brand-blue/30 text-xs font-bold flex items-center justify-center">
-              1
-            </span>
-            <div>
-              <h2 className="text-lg font-heading font-bold text-white uppercase tracking-wide">
-                Choisissez votre formule
-              </h2>
-              <p className="text-xs text-slate-400">
-                1 parent = 1 inscription = 1 famille. Aucune création de compte requise.
-              </p>
-            </div>
-          </div>
+  const progressPercent = (currentStep / 4) * 100;
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {(
-              [
-                { code: "child_only" as KidBoxingFormulaCode, displayName: "Enfant seul" },
-                { code: "parent_child" as KidBoxingFormulaCode, displayName: "Parent + Enfants" },
-              ]
-            ).map(({ code, displayName }) => {
-              const def = KID_BOXING_FORMULAS[code];
-              const selected = formulaCode === code;
-              return (
+  return (
+    <div ref={topAnchorRef} className="max-w-3xl mx-auto space-y-6 scroll-mt-28">
+      {/* ── BARRE DE PROGRESSION (4 ÉTAPES) ──────────────────────────────── */}
+      <nav
+        aria-label="Progression de l'inscription Kid Boxing"
+        className="bg-[#0c1322] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-4"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[11px] font-bold uppercase tracking-widest text-brand-blue">
+            Étape {currentStep} sur 4
+          </span>
+          <span className="text-xs font-semibold text-slate-300">
+            {WIZARD_STEPS[currentStep - 1].title}
+          </span>
+        </div>
+
+        {/* Jauge visuelle */}
+        <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+          <div
+            className="h-full rounded-full bg-brand-blue transition-all duration-300 ease-out"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
+
+        {/* Indicateurs d'étapes (retour direct possible sur les étapes déjà complétées) */}
+        <ol className="grid grid-cols-4 gap-2">
+          {WIZARD_STEPS.map(({ step, shortTitle }) => {
+            const isActive = currentStep === step;
+            const isCompleted = currentStep > step;
+            const canClick = isCompleted;
+            return (
+              <li key={step}>
                 <button
-                  key={code}
                   type="button"
-                  onClick={() => handleFormulaChange(code)}
-                  className={`text-left rounded-xl p-5 border transition-all flex flex-col justify-between gap-4 ${
-                    selected
-                      ? "bg-brand-blue/12 border-brand-blue shadow-lg shadow-brand-blue/10"
-                      : "bg-[#070c16] border-white/10 hover:border-white/25"
+                  disabled={!canClick}
+                  onClick={() => canClick && goToStep(step)}
+                  className={`w-full flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1.5 sm:gap-2 rounded-xl px-2 py-2 text-center sm:text-left transition-colors ${
+                    isActive
+                      ? "bg-brand-blue/15 border border-brand-blue/40 text-white"
+                      : isCompleted
+                        ? "bg-white/5 border border-white/10 text-slate-200 hover:bg-white/10 cursor-pointer"
+                        : "bg-transparent border border-transparent text-slate-500 cursor-default"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-base font-heading font-bold text-white uppercase">
-                      {displayName}
-                    </span>
-                    {selected && (
-                      <span className="w-5 h-5 rounded-full bg-brand-blue text-brand-black flex items-center justify-center shrink-0">
-                        <Check className="w-3.5 h-3.5" />
-                      </span>
-                    )}
-                  </div>
-                  <div className="pt-2 border-t border-white/10 flex items-baseline gap-1.5">
-                    <span className="text-2xl font-heading font-black text-white">
-                      {formatKidBoxingEuros(def.basePriceCents)}
-                    </span>
-                    <span className="text-xs text-slate-400 font-semibold uppercase">
-                      / saison
-                    </span>
-                  </div>
+                  <span
+                    className={`w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
+                      isActive
+                        ? "bg-brand-blue text-brand-black"
+                        : isCompleted
+                          ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                          : "bg-white/5 text-slate-500 border border-white/10"
+                    }`}
+                  >
+                    {isCompleted ? <Check className="w-3.5 h-3.5" /> : step}
+                  </span>
+                  <span className="text-[11px] sm:text-xs font-semibold truncate">
+                    {shortTitle}
+                  </span>
                 </button>
-              );
-            })}
-          </div>
-        </section>
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
 
-        {/* ── 2. RESPONSABLE LÉGAL ───────────────────────────────────────── */}
-        <section className="bg-[#0c1322] border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
-          <div className="flex items-center gap-3">
-            <span className="w-7 h-7 rounded-full bg-brand-blue/15 text-brand-blue border border-brand-blue/30 text-xs font-bold flex items-center justify-center">
-              2
-            </span>
-            <div>
-              <h2 className="text-lg font-heading font-bold text-white uppercase tracking-wide">
-                Responsable légal
+      {/* Alerte disponibilité planning si aucun créneau actif côté Supabase */}
+      {scheduleLoadError ? (
+        <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 text-xs text-amber-200 flex items-start gap-2.5">
+          <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <span>
+            Impossible de charger le planning Kid Boxing du club pour le moment. Veuillez
+            actualiser la page ou contacter le club au{" "}
+            <a href="tel:0614958849" className="underline font-semibold text-white">
+              06 14 95 88 49
+            </a>
+            .
+          </span>
+        </div>
+      ) : selectableSlots.length === 0 ? (
+        <div className="rounded-2xl bg-[#0c1322] border border-amber-500/30 p-5 text-xs text-slate-300 space-y-2">
+          <p className="font-semibold text-white">
+            Aucun créneau Kid Boxing n&apos;est actuellement ouvert à l&apos;inscription.
+          </p>
+          <p className="text-slate-400 leading-relaxed">
+            Les horaires sont synchronisés en temps réel avec le planning du club. Consultez la{" "}
+            <Link href="/planning" className="text-brand-blue underline">
+              page Planning
+            </Link>{" "}
+            ou contactez le club au{" "}
+            <a href="tel:0614958849" className="text-brand-blue underline">
+              06 14 95 88 49
+            </a>
+            .
+          </p>
+        </div>
+      ) : null}
+
+      <form onSubmit={handleSubmit} noValidate>
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {/* ÉTAPE 1 — CHOIX DE LA FORMULE ET DU PAIEMENT                      */}
+        {/* (Aucun montant total ni récapitulatif financier anticipé ici)     */}
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {currentStep === 1 && (
+          <section className="bg-[#0c1322] border border-white/10 rounded-2xl p-5 sm:p-7 space-y-7">
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-bold uppercase tracking-widest text-brand-blue">
+                Étape 1 · Formule et paiement
+              </span>
+              <h2 className="text-xl sm:text-2xl font-heading font-black text-white uppercase tracking-wide">
+                Choisissez votre formule
               </h2>
-              <p className="text-xs text-slate-400">
-                Coordonnées de référence pour le suivi du dossier et les confirmations de paiement.
+              <p className="text-xs sm:text-sm text-slate-400">
+                Sélectionnez la formule adaptée à votre famille et votre préférence de règlement.
               </p>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Prénom *
-              </label>
-              <input
-                type="text"
-                required
-                value={guardianFirstName}
-                onChange={(e) => setGuardianFirstName(e.target.value)}
-                placeholder="Ex. Karim"
-                className="w-full rounded-lg bg-[#070c16] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-brand-blue focus:outline-none"
-              />
+            {/* Deux cartes de formules */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {PUBLIC_FORMULA_OPTIONS.map(({ code, displayName, subtitle }) => {
+                const def = KID_BOXING_FORMULAS[code];
+                const selected = formulaCode === code;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => handleFormulaChange(code)}
+                    className={`text-left rounded-2xl p-5 border transition-all flex flex-col justify-between gap-5 ${
+                      selected
+                        ? "bg-brand-blue/12 border-brand-blue shadow-lg shadow-brand-blue/15"
+                        : "bg-[#070c16] border-white/10 hover:border-white/25"
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-lg font-heading font-black text-white uppercase">
+                          {displayName}
+                        </span>
+                        <span
+                          className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                            selected
+                              ? "bg-brand-blue text-brand-black"
+                              : "border border-white/20 bg-transparent"
+                          }`}
+                        >
+                          {selected && <Check className="w-3.5 h-3.5" />}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-400 leading-relaxed">{subtitle}</p>
+                    </div>
+                    <div className="pt-3 border-t border-white/10 flex items-baseline gap-1.5">
+                      <span className="text-3xl font-heading font-black text-white">
+                        {formatKidBoxingEuros(def.basePriceCents)}
+                      </span>
+                      <span className="text-xs text-slate-400 font-semibold uppercase">
+                        / saison
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">Nom *</label>
-              <input
-                type="text"
-                required
-                value={guardianLastName}
-                onChange={(e) => setGuardianLastName(e.target.value)}
-                placeholder="Ex. Benali"
-                className="w-full rounded-lg bg-[#070c16] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-brand-blue focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Adresse e-mail *
-              </label>
-              <input
-                type="email"
-                required
-                value={guardianEmail}
-                onChange={(e) => setGuardianEmail(e.target.value)}
-                placeholder="prenom.nom@exemple.fr"
-                className="w-full rounded-lg bg-[#070c16] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-brand-blue focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Téléphone *
-              </label>
-              <input
-                type="tel"
-                required
-                value={guardianPhone}
-                onChange={(e) => setGuardianPhone(e.target.value)}
-                placeholder="06 00 00 00 00"
-                className="w-full rounded-lg bg-[#070c16] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-brand-blue focus:outline-none"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Adresse postale (facultatif)
-              </label>
-              <input
-                type="text"
-                value={guardianAddress}
-                onChange={(e) => setGuardianAddress(e.target.value)}
-                placeholder="Rue, code postal, Marseille"
-                className="w-full rounded-lg bg-[#070c16] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-brand-blue focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Contact d&apos;urgence — Nom (facultatif)
-              </label>
-              <input
-                type="text"
-                value={emergencyContactName}
-                onChange={(e) => setEmergencyContactName(e.target.value)}
-                placeholder="Nom et prénom"
-                className="w-full rounded-lg bg-[#070c16] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-brand-blue focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Contact d&apos;urgence — Téléphone (facultatif)
-              </label>
-              <input
-                type="tel"
-                value={emergencyContactPhone}
-                onChange={(e) => setEmergencyContactPhone(e.target.value)}
-                placeholder="06 00 00 00 00"
-                className="w-full rounded-lg bg-[#070c16] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-brand-blue focus:outline-none"
-              />
-            </div>
-          </div>
-        </section>
 
-        {/* ── 3. PARENTS & ENFANTS PARTICIPANTS ──────────────────────────── */}
-        <section className="bg-[#0c1322] border border-white/10 rounded-2xl p-5 sm:p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="w-7 h-7 rounded-full bg-brand-blue/15 text-brand-blue border border-brand-blue/30 text-xs font-bold flex items-center justify-center">
-                3
-              </span>
-              <div>
-                <h2 className="text-lg font-heading font-bold text-white uppercase tracking-wide">
-                  Participants de la famille
-                </h2>
+            {/* Choix de la modalité de paiement (1x, 2x ou 3x — sans montant calculé anticipé) */}
+            <div className="space-y-3 pt-2 border-t border-white/10">
+              <div className="space-y-1">
+                <h3 className="text-sm font-heading font-bold text-white uppercase tracking-wide flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-brand-blue" />
+                  Modalité de paiement souhaitée
+                </h3>
                 <p className="text-xs text-slate-400">
-                  {formulaCode === "family_pack"
-                    ? "Pack Famille : composition exacte de 2 parents et 3 enfants."
-                    : `${parentsList.length} parent(s) · ${childrenList.length} enfant(s)`}
+                  Aucun paiement en ligne immédiat. Le montant total et l&apos;échéancier exact
+                  vous seront présentés au récapitulatif final.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {INSTALLMENT_CHOICES.map((choice) => {
+                  const selected = installmentsCount === choice.count;
+                  return (
+                    <button
+                      key={choice.count}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setInstallmentsCount(choice.count)}
+                      className={`text-left rounded-xl p-4 border transition-all space-y-1 ${
+                        selected
+                          ? "bg-brand-blue/12 border-brand-blue"
+                          : "bg-[#070c16] border-white/10 hover:border-white/25"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-heading font-bold text-white uppercase">
+                          {choice.label}
+                        </span>
+                        {selected && <CheckCircle2 className="w-4 h-4 text-brand-blue shrink-0" />}
+                      </div>
+                      <p className="text-[11px] text-slate-400">{choice.caption}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {formError && (
+              <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3.5 text-xs text-red-200 flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end pt-2">
+              <button
+                type="button"
+                disabled={!selectedSlot || scheduleLoadError}
+                onClick={handleNextStep}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-brand-blue hover:bg-white text-brand-black font-heading font-black text-sm uppercase tracking-wider transition-all shadow-lg shadow-brand-blue/20 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <span>Continuer</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {/* ÉTAPE 2 — INFORMATIONS DU PARENT RESPONSABLE                      */}
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {currentStep === 2 && (
+          <section className="bg-[#0c1322] border border-white/10 rounded-2xl p-5 sm:p-7 space-y-6">
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-bold uppercase tracking-widest text-brand-blue">
+                Étape 2 · Parent responsable
+              </span>
+              <h2 className="text-xl sm:text-2xl font-heading font-black text-white uppercase tracking-wide flex items-center gap-2.5">
+                <User className="w-5 h-5 text-brand-blue" />
+                Parent responsable
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-400">
+                {formulaCode === "parent_child"
+                  ? "Renseignez les coordonnées du parent responsable qui participe au cours avec son ou ses enfants."
+                  : "Renseignez les coordonnées du parent responsable pour le suivi du dossier et les communications."}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-[#070c16] border border-white/10 p-4 sm:p-5 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="kb-parent-firstname"
+                    className="block text-xs font-semibold text-slate-300 mb-1.5"
+                  >
+                    Prénom *
+                  </label>
+                  <input
+                    id="kb-parent-firstname"
+                    type="text"
+                    autoComplete="given-name"
+                    value={parentFirstName}
+                    onChange={(e) => {
+                      setParentFirstName(e.target.value);
+                      clearParentFieldError("firstName");
+                      setFormError(null);
+                    }}
+                    placeholder="Ex. Karim"
+                    className={`w-full rounded-xl bg-[#0c1322] border px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none ${
+                      fieldErrors?.parent.firstName
+                        ? "border-red-500/70 focus:border-red-400"
+                        : "border-white/15 focus:border-brand-blue"
+                    }`}
+                  />
+                  {fieldErrors?.parent.firstName && (
+                    <p className="mt-1.5 text-xs text-red-400">{fieldErrors.parent.firstName}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="kb-parent-lastname"
+                    className="block text-xs font-semibold text-slate-300 mb-1.5"
+                  >
+                    Nom *
+                  </label>
+                  <input
+                    id="kb-parent-lastname"
+                    type="text"
+                    autoComplete="family-name"
+                    value={parentLastName}
+                    onChange={(e) => {
+                      setParentLastName(e.target.value);
+                      clearParentFieldError("lastName");
+                      setFormError(null);
+                    }}
+                    placeholder="Ex. Benali"
+                    className={`w-full rounded-xl bg-[#0c1322] border px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none ${
+                      fieldErrors?.parent.lastName
+                        ? "border-red-500/70 focus:border-red-400"
+                        : "border-white/15 focus:border-brand-blue"
+                    }`}
+                  />
+                  {fieldErrors?.parent.lastName && (
+                    <p className="mt-1.5 text-xs text-red-400">{fieldErrors.parent.lastName}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="kb-parent-phone"
+                    className="block text-xs font-semibold text-slate-300 mb-1.5"
+                  >
+                    Téléphone *
+                  </label>
+                  <input
+                    id="kb-parent-phone"
+                    type="tel"
+                    autoComplete="tel"
+                    value={parentPhone}
+                    onChange={(e) => {
+                      setParentPhone(e.target.value);
+                      clearParentFieldError("phone");
+                      setFormError(null);
+                    }}
+                    placeholder="06 00 00 00 00"
+                    className={`w-full rounded-xl bg-[#0c1322] border px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none ${
+                      fieldErrors?.parent.phone
+                        ? "border-red-500/70 focus:border-red-400"
+                        : "border-white/15 focus:border-brand-blue"
+                    }`}
+                  />
+                  {fieldErrors?.parent.phone && (
+                    <p className="mt-1.5 text-xs text-red-400">{fieldErrors.parent.phone}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="kb-parent-email"
+                    className="block text-xs font-semibold text-slate-300 mb-1.5"
+                  >
+                    Adresse e-mail *
+                  </label>
+                  <input
+                    id="kb-parent-email"
+                    type="email"
+                    autoComplete="email"
+                    value={parentEmail}
+                    onChange={(e) => {
+                      setParentEmail(e.target.value);
+                      clearParentFieldError("email");
+                      setFormError(null);
+                    }}
+                    placeholder="prenom.nom@exemple.fr"
+                    className={`w-full rounded-xl bg-[#0c1322] border px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none ${
+                      fieldErrors?.parent.email
+                        ? "border-red-500/70 focus:border-red-400"
+                        : "border-white/15 focus:border-brand-blue"
+                    }`}
+                  />
+                  {fieldErrors?.parent.email && (
+                    <p className="mt-1.5 text-xs text-red-400">{fieldErrors.parent.email}</p>
+                  )}
+                </div>
+
+                {formulaCode === "parent_child" && (
+                  <div className="sm:col-span-2 pt-1">
+                    <label
+                      htmlFor="kb-parent-birthdate"
+                      className="block text-xs font-semibold text-slate-300 mb-1.5"
+                    >
+                      Date de naissance *
+                    </label>
+                    <input
+                      id="kb-parent-birthdate"
+                      type="date"
+                      autoComplete="bday"
+                      value={parentBirthDate}
+                      onChange={(e) => {
+                        setParentBirthDate(e.target.value);
+                        clearParentFieldError("birthDate");
+                        setFormError(null);
+                      }}
+                      className={`w-full sm:max-w-xs rounded-xl bg-[#0c1322] border px-4 py-3 text-sm text-white focus:outline-none ${
+                        fieldErrors?.parent.birthDate
+                          ? "border-red-500/70 focus:border-red-400"
+                          : "border-white/15 focus:border-brand-blue"
+                      }`}
+                    />
+                    {fieldErrors?.parent.birthDate ? (
+                      <p className="mt-1.5 text-xs text-red-400">{fieldErrors.parent.birthDate}</p>
+                    ) : (
+                      <p className="mt-1.5 text-[11px] text-slate-400">
+                        Requise pour votre participation en formule Parent + Enfants (18 ans
+                        minimum).
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {formError && (
+              <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3.5 text-xs text-red-200 flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+              <button
+                type="button"
+                onClick={handlePreviousStep}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 font-heading font-bold text-xs uppercase tracking-wider transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Précédent</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleNextStep}
+                className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-brand-blue hover:bg-white text-brand-black font-heading font-black text-sm uppercase tracking-wider transition-all shadow-lg shadow-brand-blue/20"
+              >
+                <span>Continuer</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {/* ÉTAPE 3 — INFORMATIONS DES ENFANTS                                */}
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {currentStep === 3 && (
+          <section className="bg-[#0c1322] border border-white/10 rounded-2xl p-5 sm:p-7 space-y-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-widest text-brand-blue">
+                  Étape 3 · Enfants inscrits
+                </span>
+                <h2 className="text-xl sm:text-2xl font-heading font-black text-white uppercase tracking-wide flex items-center gap-2.5">
+                  <UserPlus className="w-5 h-5 text-brand-blue" />
+                  Enfants ({children.length})
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-400">
+                  {ageSettings.ageRestrictionEnabled
+                    ? `Âge requis : ${ageSettings.minChildAge} à ${ageSettings.maxChildAge} ans inclus. Vous pouvez inscrire plusieurs enfants dans ce même dossier.`
+                    : "Inscrivez un ou plusieurs enfants dans ce même dossier familial."}
                 </p>
               </div>
             </div>
 
-            {formulaCode !== "child_only" && parentsList.length > 0 && (
-              <button
-                type="button"
-                onClick={copyGuardianToFirstParent}
-                className="text-xs text-brand-blue hover:text-white underline underline-offset-4 transition-colors"
-              >
-                Utiliser le responsable légal comme Parent #1
-              </button>
-            )}
-          </div>
-
-          {/* Bloc Parents pratiquants */}
-          {formulaCode !== "child_only" && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold uppercase tracking-widest text-brand-blue flex items-center gap-1.5">
-                  <Users className="w-4 h-4" />
-                  Parents pratiquants ({parentsList.length})
-                </h3>
-                {formulaDef.allowExtraParents && parentsList.length < 4 && (
-                  <button
-                    type="button"
-                    onClick={() => addParticipant("parent")}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white border border-white/15 transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-brand-blue" />
-                    Ajouter un parent (+150 €)
-                  </button>
-                )}
-              </div>
-
-              <div className="space-y-3">
-                {parentsList.map(({ p, idx }, parentOrder) => (
+            <div className="space-y-4">
+              {children.map((child, childIndex) => {
+                const cErr = fieldErrors?.children[child.id];
+                const hasCardError = Boolean(cErr?.firstName || cErr?.lastName || cErr?.birthDate);
+                return (
                   <div
-                    key={`parent-${idx}`}
-                    className="rounded-xl bg-[#070c16] border border-white/10 p-4 space-y-3"
+                    key={child.id}
+                    className={`rounded-xl bg-[#070c16] border p-4 sm:p-5 space-y-4 transition-colors ${
+                      hasCardError ? "border-red-500/45" : "border-white/10"
+                    }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                        Parent #{parentOrder + 1}
-                        {formulaCode === "parent_child" && parentOrder > 0 && (
-                          <span className="ml-2 text-brand-blue">(+150 €)</span>
-                        )}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
+                        <span className="w-5 h-5 rounded-full bg-brand-blue/15 text-brand-blue border border-brand-blue/30 text-[10px] font-bold flex items-center justify-center">
+                          {childIndex + 1}
+                        </span>
+                        Enfant #{childIndex + 1}
                       </span>
-                      {formulaCode === "parent_child" && parentsList.length > 1 && (
+                      {children.length > 1 && (
                         <button
                           type="button"
-                          onClick={() => removeParticipant(idx)}
-                          className="text-xs text-red-400 hover:text-red-300 inline-flex items-center gap-1"
+                          onClick={() => removeChild(child.id)}
+                          className="text-xs text-red-400 hover:text-red-300 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-red-500/10 transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           Retirer
                         </button>
                       )}
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <input
-                        type="text"
-                        required
-                        placeholder="Prénom *"
-                        value={p.firstName}
-                        onChange={(e) => updateParticipant(idx, "firstName", e.target.value)}
-                        className="rounded-lg bg-[#0c1322] border border-white/15 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-blue focus:outline-none"
-                      />
-                      <input
-                        type="text"
-                        required
-                        placeholder="Nom *"
-                        value={p.lastName}
-                        onChange={(e) => updateParticipant(idx, "lastName", e.target.value)}
-                        className="rounded-lg bg-[#0c1322] border border-white/15 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-blue focus:outline-none"
-                      />
-                      <input
-                        type="date"
-                        required
-                        aria-label={`Date de naissance Parent ${parentOrder + 1}`}
-                        value={p.birthDate}
-                        onChange={(e) => updateParticipant(idx, "birthDate", e.target.value)}
-                        className="rounded-lg bg-[#0c1322] border border-white/15 px-3 py-2 text-sm text-white focus:border-brand-blue focus:outline-none"
-                      />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div>
+                        <label
+                          htmlFor={`kb-child-firstname-${child.id}`}
+                          className="block text-xs font-semibold text-slate-300 mb-1.5"
+                        >
+                          Prénom *
+                        </label>
+                        <input
+                          id={`kb-child-firstname-${child.id}`}
+                          type="text"
+                          placeholder="Prénom"
+                          value={child.firstName}
+                          onChange={(e) => updateChild(child.id, "firstName", e.target.value)}
+                          className={`w-full rounded-xl bg-[#0c1322] border px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none ${
+                            cErr?.firstName
+                              ? "border-red-500/70 focus:border-red-400"
+                              : "border-white/15 focus:border-brand-blue"
+                          }`}
+                        />
+                        {cErr?.firstName && (
+                          <p className="mt-1.5 text-xs text-red-400">{cErr.firstName}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor={`kb-child-lastname-${child.id}`}
+                          className="block text-xs font-semibold text-slate-300 mb-1.5"
+                        >
+                          Nom *
+                        </label>
+                        <input
+                          id={`kb-child-lastname-${child.id}`}
+                          type="text"
+                          placeholder="Nom"
+                          value={child.lastName}
+                          onChange={(e) => updateChild(child.id, "lastName", e.target.value)}
+                          className={`w-full rounded-xl bg-[#0c1322] border px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none ${
+                            cErr?.lastName
+                              ? "border-red-500/70 focus:border-red-400"
+                              : "border-white/15 focus:border-brand-blue"
+                          }`}
+                        />
+                        {cErr?.lastName && (
+                          <p className="mt-1.5 text-xs text-red-400">{cErr.lastName}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor={`kb-child-birthdate-${child.id}`}
+                          className="block text-xs font-semibold text-slate-300 mb-1.5"
+                        >
+                          Date de naissance *
+                        </label>
+                        <input
+                          id={`kb-child-birthdate-${child.id}`}
+                          type="date"
+                          aria-label={`Date de naissance Enfant ${childIndex + 1}`}
+                          value={child.birthDate}
+                          onChange={(e) => updateChild(child.id, "birthDate", e.target.value)}
+                          className={`w-full rounded-xl bg-[#0c1322] border px-3.5 py-2.5 text-sm text-white focus:outline-none ${
+                            cErr?.birthDate
+                              ? "border-red-500/70 focus:border-red-400"
+                              : "border-white/15 focus:border-brand-blue"
+                          }`}
+                        />
+                        {cErr?.birthDate && (
+                          <p className="mt-1.5 text-xs text-red-400">{cErr.birthDate}</p>
+                        )}
+                      </div>
                     </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {children.length < MAX_CHILDREN && (
+              <div>
+                <button
+                  type="button"
+                  onClick={addChild}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider px-4 py-3 rounded-xl bg-white/5 hover:bg-white/10 text-white border border-dashed border-white/20 hover:border-brand-blue/60 transition-colors"
+                >
+                  <Plus className="w-4 h-4 text-brand-blue" />
+                  Ajouter un enfant
+                </button>
+              </div>
+            )}
+
+            {formError && (
+              <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3.5 text-xs text-red-200 flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+              <button
+                type="button"
+                onClick={handlePreviousStep}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 font-heading font-bold text-xs uppercase tracking-wider transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Précédent</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleNextStep}
+                className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-brand-blue hover:bg-white text-brand-black font-heading font-black text-sm uppercase tracking-wider transition-all shadow-lg shadow-brand-blue/20"
+              >
+                <span>Continuer</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {/* ÉTAPE 4 — RÉCAPITULATIF FINAL & CONFIRMATION                      */}
+        {/* (Seule étape affichant le récapitulatif financier complet)        */}
+        {/* ══════════════════════════════════════════════════════════════════ */}
+        {currentStep === 4 && (
+          <section className="bg-[#0c1322] border border-white/10 rounded-2xl p-5 sm:p-7 space-y-6">
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-bold uppercase tracking-widest text-brand-blue">
+                Étape 4 · Récapitulatif final
+              </span>
+              <h2 className="text-xl sm:text-2xl font-heading font-black text-white uppercase tracking-wide">
+                Vérifiez et confirmez votre inscription
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-400">
+                Vérifiez l&apos;ensemble de vos informations avant de soumettre votre dossier
+                familial.
+              </p>
+            </div>
+
+            {/* A. Formule & modalité de paiement */}
+            <div className="rounded-xl bg-[#070c16] border border-white/10 p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-widest text-brand-blue">
+                  Formule &amp; paiement
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => goToStep(1)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-brand-blue transition-colors"
+                >
+                  <Pencil className="w-3 h-3" />
+                  Modifier
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                <div>
+                  <p className="text-[11px] text-slate-400">Formule sélectionnée</p>
+                  <p className="font-bold text-white mt-0.5">
+                    {formulaDisplayName} · Saison {KID_BOXING_SEASON}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-slate-400">Modalité de paiement</p>
+                  <p className="font-bold text-white mt-0.5">
+                    Paiement en {installmentsCount} fois (règlement au club)
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* B. Parent responsable */}
+            <div className="rounded-xl bg-[#070c16] border border-white/10 p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-widest text-brand-blue">
+                  Parent responsable
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => goToStep(2)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-brand-blue transition-colors"
+                >
+                  <Pencil className="w-3 h-3" />
+                  Modifier
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
+                <div>
+                  <p className="text-[11px] text-slate-400">Prénom et nom</p>
+                  <p className="font-semibold text-white mt-0.5">
+                    {parentFirstName.trim()} {parentLastName.trim()}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-slate-400">Téléphone</p>
+                  <p className="font-semibold text-white mt-0.5">{parentPhone.trim()}</p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-slate-400">Adresse e-mail</p>
+                  <p className="font-semibold text-white mt-0.5 break-all">{parentEmail.trim()}</p>
+                </div>
+                {formulaCode === "parent_child" && parentBirthDate && (
+                  <div>
+                    <p className="text-[11px] text-slate-400">Date de naissance (pratiquant)</p>
+                    <p className="font-semibold text-white mt-0.5">
+                      {formatBirthDateFr(parentBirthDate)}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* C. Enfants inscrits */}
+            <div className="rounded-xl bg-[#070c16] border border-white/10 p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-widest text-brand-blue">
+                  Enfants inscrits ({children.length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => goToStep(3)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-brand-blue transition-colors"
+                >
+                  <Pencil className="w-3 h-3" />
+                  Modifier
+                </button>
+              </div>
+              <div className="space-y-2">
+                {children.map((child, idx) => (
+                  <div
+                    key={child.id}
+                    className="rounded-lg bg-[#0c1322] border border-white/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm"
+                  >
+                    <span className="font-semibold text-white">
+                      {idx + 1}. {child.firstName.trim()} {child.lastName.trim()}
+                    </span>
+                    <span className="text-xs text-slate-400">
+                      Né(e) le {formatBirthDateFr(child.birthDate)}
+                    </span>
                   </div>
                 ))}
               </div>
             </div>
-          )}
 
-          {/* Bloc Enfants pratiquants */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-widest text-brand-blue flex items-center gap-1.5">
-                <UserPlus className="w-4 h-4" />
-                {ageSettings.ageRestrictionEnabled
-                  ? `Enfants inscrits — ${ageSettings.minChildAge} à ${ageSettings.maxChildAge} ans inclus (${childrenList.length})`
-                  : `Enfants inscrits (${childrenList.length})`}
-              </h3>
-              {formulaDef.allowExtraChildren && childrenList.length < 8 && (
-                <button
-                  type="button"
-                  onClick={() => addParticipant("child")}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white border border-white/15 transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5 text-brand-blue" />
-                  Ajouter un enfant (+250 €)
-                </button>
+            {/* D. Planning hebdomadaire (dynamique depuis Supabase, sans sélection manuelle) */}
+            <div className="rounded-xl bg-[#070c16] border border-white/10 p-4 sm:p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-brand-blue" />
+                <h3 className="text-xs font-bold uppercase tracking-widest text-brand-blue">
+                  Planning hebdomadaire
+                </h3>
+              </div>
+
+              {selectableSlots.length > 0 ? (
+                <div className="space-y-2.5">
+                  <p className="text-xs sm:text-sm font-semibold text-white">
+                    {selectableSlots.length === 2
+                      ? "Deux entraînements par semaine :"
+                      : selectableSlots.length === 1
+                        ? "Entraînement hebdomadaire :"
+                        : `${selectableSlots.length} entraînements par semaine :`}
+                  </p>
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {selectableSlots.map((slot) => (
+                      <li
+                        key={slot.id}
+                        className="rounded-lg bg-[#0c1322] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <span className="font-bold text-white uppercase">{slot.dayLabel}</span>
+                        <span className="font-semibold text-brand-blue">{slot.timeLabel}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-[11px] text-slate-400">
+                    Séances encadrées hors vacances scolaires · 268 avenue de la Capelette, 13010
+                    Marseille.
+                  </p>
+                </div>
+              ) : (
+                <p className="text-xs text-amber-200">
+                  Aucun créneau Kid Boxing n&apos;est actuellement ouvert à l&apos;inscription.
+                </p>
               )}
             </div>
 
-            <div className="space-y-3">
-              {childrenList.map(({ p, idx }, childOrder) => (
-                <div
-                  key={`child-${idx}`}
-                  className="rounded-xl bg-[#070c16] border border-white/10 p-4 space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                      Enfant #{childOrder + 1}
-                      {formulaCode !== "family_pack" && childOrder > 0 && (
-                        <span className="ml-2 text-brand-blue">(+250 €)</span>
-                      )}
+            {/* E. Récapitulatif financier complet (calculé via lib/kid-boxing/pricing.ts) */}
+            {pricingSummary && (
+              <div className="rounded-xl bg-[#070c16] border border-brand-blue/30 p-4 sm:p-5 space-y-4">
+                <h3 className="text-xs font-bold uppercase tracking-widest text-brand-blue">
+                  Récapitulatif financier
+                </h3>
+
+                <div className="space-y-2.5 text-xs sm:text-sm">
+                  <div className="flex items-center justify-between text-slate-300">
+                    <span>Formule de base ({formulaDisplayName})</span>
+                    <span className="font-semibold text-white">
+                      {formatKidBoxingEuros(pricingSummary.baseAmountCents)}
                     </span>
-                    {formulaCode !== "family_pack" && childrenList.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removeParticipant(idx)}
-                        className="text-xs text-red-400 hover:text-red-300 inline-flex items-center gap-1"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Retirer
-                      </button>
-                    )}
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Prénom *"
-                      value={p.firstName}
-                      onChange={(e) => updateParticipant(idx, "firstName", e.target.value)}
-                      className="rounded-lg bg-[#0c1322] border border-white/15 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-blue focus:outline-none"
-                    />
-                    <input
-                      type="text"
-                      required
-                      placeholder="Nom *"
-                      value={p.lastName}
-                      onChange={(e) => updateParticipant(idx, "lastName", e.target.value)}
-                      className="rounded-lg bg-[#0c1322] border border-white/15 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-blue focus:outline-none"
-                    />
-                    <input
-                      type="date"
-                      required
-                      aria-label={`Date de naissance Enfant ${childOrder + 1}`}
-                      value={p.birthDate}
-                      onChange={(e) => updateParticipant(idx, "birthDate", e.target.value)}
-                      className="rounded-lg bg-[#0c1322] border border-white/15 px-3 py-2 text-sm text-white focus:border-brand-blue focus:outline-none"
-                    />
-                  </div>
-                  <input
-                    type="text"
-                    placeholder="Précisions médicales ou allergies (facultatif)"
-                    value={p.medicalNotes || ""}
-                    onChange={(e) => updateParticipant(idx, "medicalNotes", e.target.value)}
-                    className="w-full rounded-lg bg-[#0c1322] border border-white/10 px-3 py-2 text-xs text-slate-200 placeholder:text-slate-500 focus:border-brand-blue focus:outline-none"
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
 
-        {/* ── 4. CHOIX DU CRÉNEAU ────────────────────────────────────────── */}
-        <section className="bg-[#0c1322] border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
-          <div className="flex items-center gap-3">
-            <span className="w-7 h-7 rounded-full bg-brand-blue/15 text-brand-blue border border-brand-blue/30 text-xs font-bold flex items-center justify-center">
-              4
-            </span>
-            <div>
-              <h2 className="text-lg font-heading font-bold text-white uppercase tracking-wide">
-                Choix du créneau
-              </h2>
-              <p className="text-xs text-slate-400">
-                Séances encadrées hors vacances scolaires — Saison {KID_BOXING_SEASON}.
-              </p>
-            </div>
-          </div>
-
-          {scheduleLoadError ? (
-            <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-4 text-xs text-amber-200 flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <span>
-                Impossible de charger les créneaux Kid Boxing depuis le planning du club. Veuillez
-                actualiser la page ou contacter le club au{" "}
-                <a href="tel:0614958849" className="underline font-semibold text-white">
-                  06 14 95 88 49
-                </a>
-                .
-              </span>
-            </div>
-          ) : selectableSlots.length === 0 ? (
-            <div className="rounded-xl bg-[#070c16] border border-white/10 p-5 text-xs text-slate-300 space-y-2">
-              <p className="font-semibold text-white">
-                Aucun créneau Kid Boxing n&apos;est actuellement ouvert à l&apos;inscription.
-              </p>
-              <p className="text-slate-400 leading-relaxed">
-                Les créneaux sont synchronisés en temps réel avec le planning du club. Consultez la{" "}
-                <Link href="/planning" className="text-brand-blue underline">
-                  page Planning
-                </Link>{" "}
-                ou contactez le club au{" "}
-                <a href="tel:0614958849" className="text-brand-blue underline">
-                  06 14 95 88 49
-                </a>
-                .
-              </p>
-            </div>
-          ) : (
-            <div
-              className={`grid grid-cols-1 ${
-                selectableSlots.length > 1 ? "sm:grid-cols-2" : ""
-              } gap-3`}
-            >
-              {selectableSlots.map((slot) => {
-                const selected = selectedTemplateId === slot.id;
-                return (
-                  <button
-                    key={slot.id}
-                    type="button"
-                    onClick={() => setSelectedTemplateId(slot.id)}
-                    className={`text-left rounded-xl p-4 border transition-all ${
-                      selected
-                        ? "bg-brand-blue/12 border-brand-blue"
-                        : "bg-[#070c16] border-white/10 hover:border-white/25"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-2 text-base font-heading font-bold text-white uppercase">
-                        <Calendar className="w-4 h-4 text-brand-blue" />
-                        {slot.dayLabel}
+                  {pricingSummary.extraChildrenCount > 0 && (
+                    <div className="flex items-center justify-between text-slate-300">
+                      <span>
+                        {pricingSummary.extraChildrenCount} enfant(s) supplémentaire(s)
                       </span>
-                      {selected && <CheckCircle2 className="w-5 h-5 text-brand-blue" />}
+                      <span className="font-semibold text-white">
+                        +{formatKidBoxingEuros(pricingSummary.extraChildrenAmountCents)}
+                      </span>
                     </div>
-                    <p className="text-sm font-semibold text-brand-blue mt-1">{slot.timeLabel}</p>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      Hors vacances scolaires{slot.level ? ` · ${slot.level}` : ""}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
+                  )}
 
-        {/* ── 5. PAIEMENT EN 1, 2 OU 3 FOIS ──────────────────────────────── */}
-        <section className="bg-[#0c1322] border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
-          <div className="flex items-center gap-3">
-            <span className="w-7 h-7 rounded-full bg-brand-blue/15 text-brand-blue border border-brand-blue/30 text-xs font-bold flex items-center justify-center">
-              5
-            </span>
-            <div>
-              <h2 className="text-lg font-heading font-bold text-white uppercase tracking-wide">
-                Modalité de paiement (1x, 2x ou 3x)
-              </h2>
-              <p className="text-xs text-slate-400">
-                Choisissez votre préférence d&apos;échelonnement sans frais. Le règlement
-                s&apos;effectuera auprès du club (espèces, virement ou chèque) après validation du
-                dossier.
-              </p>
-            </div>
-          </div>
+                  {pricingSummary.extraParentsCount > 0 && (
+                    <div className="flex items-center justify-between text-slate-300">
+                      <span>
+                        {pricingSummary.extraParentsCount} parent(s) supplémentaire(s)
+                      </span>
+                      <span className="font-semibold text-white">
+                        +{formatKidBoxingEuros(pricingSummary.extraParentsAmountCents)}
+                      </span>
+                    </div>
+                  )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {installmentOptions.map((opt) => {
-              const selected = installmentsCount === opt.count;
-              return (
-                <button
-                  key={opt.count}
-                  type="button"
-                  onClick={() => setInstallmentsCount(opt.count)}
-                  className={`text-left rounded-xl p-4 border transition-all space-y-1.5 ${
-                    selected
-                      ? "bg-brand-blue/12 border-brand-blue"
-                      : "bg-[#070c16] border-white/10 hover:border-white/25"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-heading font-bold text-white uppercase">
-                      Paiement en {opt.count} fois
+                  <div className="flex items-baseline justify-between border-t border-white/10 pt-3">
+                    <span className="text-sm font-bold text-white uppercase">Montant total</span>
+                    <span className="text-2xl sm:text-3xl font-heading font-black text-brand-blue">
+                      {formatKidBoxingEuros(pricingSummary.totalAmountCents)}
                     </span>
-                    {selected && <CheckCircle2 className="w-4 h-4 text-brand-blue" />}
                   </div>
-                  <p className="text-lg font-heading font-black text-brand-blue">
-                    {opt.count === 1
-                      ? formatKidBoxingEuros(opt.amounts[0])
-                      : `${formatKidBoxingEuros(opt.amounts[0])} / échéance 1`}
-                  </p>
-                  <p className="text-[11px] text-slate-400 leading-snug">
-                    {opt.amounts.map((a) => formatKidBoxingEuros(a)).join(" + ")}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
+                </div>
 
-          {pricingPreview && (
-            <div className="rounded-xl bg-[#070c16] border border-white/10 p-4 space-y-2">
+                <div className="rounded-lg bg-[#0c1322] border border-white/10 p-3.5 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
+                    <span>Échéancier choisi</span>
+                    <span className="text-white">
+                      {pricingSummary.installmentsCount} échéance
+                      {pricingSummary.installmentsCount > 1 ? "s" : ""} sans frais
+                    </span>
+                  </div>
+                  {pricingSummary.installments.map((inst) => (
+                    <div
+                      key={inst.installmentNumber}
+                      className="flex items-center justify-between text-xs text-slate-300"
+                    >
+                      <span>
+                        Échéance {inst.installmentNumber}/{pricingSummary.installmentsCount} —{" "}
+                        {inst.installmentNumber === 1
+                          ? "À l'approbation du dossier"
+                          : `+${inst.installmentNumber - 1} mois après approbation`}
+                      </span>
+                      <span className="font-bold text-white">
+                        {formatKidBoxingEuros(inst.amountCents)}
+                      </span>
+                    </div>
+                  ))}
+                  <p className="pt-1.5 border-t border-white/10 text-[11px] text-slate-400">
+                    Règlement manuel auprès du club (espèces, virement ou chèque) après validation
+                    de votre dossier. Montant vérifié côté serveur.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* F. Consentements obligatoires */}
+            <div className="rounded-xl bg-[#070c16] border border-white/10 p-4 sm:p-5 space-y-3 text-xs text-slate-300">
               <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
-                Détail exact de votre échéancier (calculé à partir de la date d&apos;approbation)
+                Consentements obligatoires
               </p>
-              {pricingPreview.installments.map((inst) => (
-                <div
-                  key={inst.installmentNumber}
-                  className="flex items-center justify-between text-xs text-slate-200"
-                >
-                  <span>
-                    Échéance {inst.installmentNumber}/{pricingPreview.installmentsCount} —{" "}
-                    {inst.installmentNumber === 1
-                      ? "À la date d'approbation administrative"
-                      : `+${inst.installmentNumber - 1} mois après approbation`}
-                  </span>
-                  <span className="font-bold text-white">
-                    {formatKidBoxingEuros(inst.amountCents)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* ── 6. CONSENTEMENTS & VALIDATION ──────────────────────────────── */}
-        <section className="bg-[#0c1322] border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
-          <div className="flex items-center gap-3">
-            <span className="w-7 h-7 rounded-full bg-brand-blue/15 text-brand-blue border border-brand-blue/30 text-xs font-bold flex items-center justify-center">
-              6
-            </span>
-            <h2 className="text-lg font-heading font-bold text-white uppercase tracking-wide">
-              Consentements & validation
-            </h2>
-          </div>
-
-          <div className="space-y-3 text-xs text-slate-300">
-            <label className="flex items-start gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={consentRules}
-                onChange={(e) => setConsentRules(e.target.checked)}
-                className="mt-0.5 rounded border-white/20 bg-[#070c16] text-brand-blue focus:ring-brand-blue"
-              />
-              <span>
-                J&apos;accepte le règlement intérieur du club Striking Camp et j&apos;atteste être le
-                responsable légal des enfants inscrits dans ce dossier. *
-              </span>
-            </label>
-            <label className="flex items-start gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={consentRgpd}
-                onChange={(e) => setConsentRgpd(e.target.checked)}
-                className="mt-0.5 rounded border-white/20 bg-[#070c16] text-brand-blue focus:ring-brand-blue"
-              />
-              <span>
-                J&apos;accepte que mes données soient traitées par Striking Camp exclusivement pour
-                la gestion de cette inscription familiale (RGPD). *
-              </span>
-            </label>
-          </div>
-
-          {formError && (
-            <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3.5 text-xs text-red-200 flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-              <span>{formError}</span>
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting || !pricingPreview || !selectedSlot}
-            className="w-full py-4 px-6 rounded-xl bg-brand-blue hover:bg-white text-brand-black font-heading font-black text-sm uppercase tracking-wider transition-all shadow-lg shadow-brand-blue/25 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2.5"
-          >
-            {submitting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>{submitStepLabel || "Traitement en cours…"}</span>
-              </>
-            ) : (
-              <>
-                <CreditCard className="w-4 h-4" />
-                <span>Valider ma demande d&apos;inscription</span>
-              </>
-            )}
-          </button>
-
-          <p className="text-[11px] text-slate-400 flex items-center justify-center gap-1.5 text-center">
-            <ShieldCheck className="w-4 h-4 text-brand-blue shrink-0" />
-            Aucun paiement en ligne immédiat · Tarif vérifié côté serveur · Dossier soumis à
-            validation du club.
-          </p>
-        </section>
-      </div>
-
-      {/* Colonne droite sticky : Récapitulatif temps réel */}
-      <aside className="lg:col-span-4 lg:sticky lg:top-28 bg-[#0c1322] border border-brand-blue/25 rounded-2xl p-5 sm:p-6 space-y-5">
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-widest text-brand-blue">
-            Récapitulatif familial
-          </span>
-          <h3 className="text-xl font-heading font-black text-white uppercase mt-0.5">
-            {formulaDef.name}
-          </h3>
-          <p className="text-xs text-slate-400 mt-1">
-            {selectedSlot
-              ? `${selectedSlot.fullLabel} · Hors vacances scolaires`
-              : "Aucun créneau actif disponible"}
-          </p>
-        </div>
-
-        {pricingPreview && (
-          <div className="space-y-2.5 border-t border-white/10 pt-4 text-xs">
-            <div className="flex justify-between text-slate-300">
-              <span>Formule de base ({formulaDef.shortLabel})</span>
-              <span className="font-semibold text-white">
-                {formatKidBoxingEuros(pricingPreview.baseAmountCents)}
-              </span>
-            </div>
-            {pricingPreview.extraChildrenCount > 0 && (
-              <div className="flex justify-between text-slate-300">
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={consentRules}
+                  onChange={(e) => {
+                    setConsentRules(e.target.checked);
+                    setFormError(null);
+                    if (fieldErrors?.consents) {
+                      setFieldErrors((prev) => (prev ? { ...prev, consents: undefined } : null));
+                    }
+                  }}
+                  className="mt-0.5 rounded border-white/20 bg-[#0c1322] text-brand-blue focus:ring-brand-blue"
+                />
                 <span>
-                  {pricingPreview.extraChildrenCount} enfant(s) supplémentaire(s)
+                  J&apos;accepte le règlement intérieur du club Striking Camp et j&apos;atteste être
+                  le responsable légal des enfants inscrits dans ce dossier. *
                 </span>
-                <span className="font-semibold text-white">
-                  +{formatKidBoxingEuros(pricingPreview.extraChildrenAmountCents)}
-                </span>
-              </div>
-            )}
-            {pricingPreview.extraParentsCount > 0 && (
-              <div className="flex justify-between text-slate-300">
+              </label>
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={consentRgpd}
+                  onChange={(e) => {
+                    setConsentRgpd(e.target.checked);
+                    setFormError(null);
+                    if (fieldErrors?.consents) {
+                      setFieldErrors((prev) => (prev ? { ...prev, consents: undefined } : null));
+                    }
+                  }}
+                  className="mt-0.5 rounded border-white/20 bg-[#0c1322] text-brand-blue focus:ring-brand-blue"
+                />
                 <span>
-                  {pricingPreview.extraParentsCount} parent(s) supplémentaire(s)
+                  J&apos;accepte que mes données soient traitées par Striking Camp exclusivement
+                  pour la gestion de cette inscription familiale (RGPD). *
                 </span>
-                <span className="font-semibold text-white">
-                  +{formatKidBoxingEuros(pricingPreview.extraParentsAmountCents)}
-                </span>
+              </label>
+              {fieldErrors?.consents && (
+                <p className="text-xs text-red-400">{fieldErrors.consents}</p>
+              )}
+            </div>
+
+            {formError && (
+              <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3.5 text-xs text-red-200 flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <span>{formError}</span>
               </div>
             )}
-            <div className="flex justify-between items-baseline border-t border-white/10 pt-3">
-              <span className="text-sm font-bold text-white uppercase">Total saison</span>
-              <span className="text-2xl font-heading font-black text-brand-blue">
-                {formatKidBoxingEuros(pricingPreview.totalAmountCents)}
-              </span>
+
+            {/* G. Boutons Précédent & Confirmer mon inscription */}
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handlePreviousStep}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 font-heading font-bold text-xs uppercase tracking-wider transition-colors disabled:opacity-50"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Précédent</span>
+              </button>
+
+              <button
+                type="submit"
+                disabled={submitting || !pricingSummary || !selectedSlot}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl bg-brand-blue hover:bg-white text-brand-black font-heading font-black text-sm uppercase tracking-wider transition-all shadow-lg shadow-brand-blue/25 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{submitStepLabel || "Traitement en cours…"}</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Confirmer mon inscription</span>
+                  </>
+                )}
+              </button>
             </div>
-            <div className="rounded-lg bg-[#070c16] border border-white/10 p-3 space-y-1.5 mt-2">
-              <div className="flex justify-between text-[11px] font-semibold text-slate-300">
-                <span>Mode choisi</span>
-                <span className="text-white">Paiement en {installmentsCount}x</span>
-              </div>
-              {pricingPreview.installments.map((inst) => (
-                <div
-                  key={inst.installmentNumber}
-                  className="flex justify-between text-[11px] text-slate-400"
-                >
-                  <span>Échéance {inst.installmentNumber}</span>
-                  <span className="text-slate-200 font-medium">
-                    {formatKidBoxingEuros(inst.amountCents)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
+
+            <p className="text-[11px] text-slate-400 flex items-center justify-center gap-1.5 text-center pt-1">
+              <ShieldCheck className="w-4 h-4 text-brand-blue shrink-0" />
+              Aucun paiement en ligne immédiat · Tarif vérifié côté serveur · Dossier soumis à
+              validation du club ({formulaDef.name}).
+            </p>
+          </section>
         )}
-
-        <div className="border-t border-white/10 pt-4 space-y-2 text-[11px] text-slate-400">
-          <p className="flex justify-between">
-            <span>Composition</span>
-            <span className="text-slate-200 font-medium">
-              {parentsList.length} parent(s) · {childrenList.length} enfant(s)
-            </span>
-          </p>
-          <p className="pt-2 text-[11px] leading-relaxed text-slate-400">
-            Lieu : <strong className="text-slate-200">268 avenue de la Capelette, 13010 Marseille</strong>
-            <br />
-            Infos club :{" "}
-            <a href="tel:0614958849" className="text-brand-blue hover:underline">
-              06 14 95 88 49
-            </a>
-          </p>
-        </div>
-      </aside>
-    </form>
+      </form>
+    </div>
   );
 }

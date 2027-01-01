@@ -11,6 +11,7 @@ import {
 import {
   extractKidBoxingDynamicSlots,
   fetchActiveScheduleTemplates,
+  formatKidBoxingSlotsSummary,
   resolveKidBoxingSlotLabel,
   type DynamicKidBoxingSlot,
 } from "@/lib/supabase/dynamic-schedule";
@@ -251,13 +252,16 @@ export default async function KidBoxingConfirmationPage({
                 </p>
               </div>
               <div>
-                <p className="text-slate-400 uppercase font-bold tracking-wider">Créneau</p>
+                <p className="text-slate-400 uppercase font-bold tracking-wider">
+                  Planning hebdomadaire
+                </p>
                 <p className="text-white font-semibold mt-0.5">
-                  {resolveKidBoxingSlotLabel(
-                    registration.slot_code,
-                    dynamicSlots,
-                    registration.slot_label_snapshot
-                  )}
+                  {formatKidBoxingSlotsSummary(dynamicSlots) ||
+                    resolveKidBoxingSlotLabel(
+                      registration.slot_code,
+                      dynamicSlots,
+                      registration.slot_label_snapshot
+                    )}
                 </p>
               </div>
               <div>

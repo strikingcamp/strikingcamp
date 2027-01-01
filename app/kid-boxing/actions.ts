@@ -12,6 +12,7 @@ import { validateKidBoxingRegistrationInput } from "@/lib/kid-boxing/validation"
 import {
   extractKidBoxingDynamicSlots,
   fetchActiveScheduleTemplates,
+  formatKidBoxingSlotsSummary,
   resolveKidBoxingSlotLabel,
 } from "@/lib/supabase/dynamic-schedule";
 import {
@@ -211,6 +212,10 @@ export async function createKidBoxingRegistrationAction(
     await setKidBoxingAccessCookie(rawToken);
 
     // 7. Envoyer l'e-mail confirmant la réception du dossier (en attente de validation)
+    const weeklyScheduleLabel =
+      formatKidBoxingSlotsSummary(dynamicSlots) ||
+      resolveKidBoxingSlotLabel(rpcRes.data.slot_code, dynamicSlots);
+
     const emailRes = await sendKidBoxingApplicationReceivedEmail({
       guardianEmail: validation.validated.rpcGuardian.email,
       guardianName:
@@ -218,7 +223,7 @@ export async function createKidBoxingRegistrationAction(
       reference: rpcRes.data.reference,
       formulaCode: rpcRes.data.formula_code,
       slotCode: rpcRes.data.slot_code,
-      slotLabel: resolveKidBoxingSlotLabel(rpcRes.data.slot_code, dynamicSlots),
+      slotLabel: weeklyScheduleLabel,
       parentsCount: rpcRes.data.parents_count,
       childrenCount: rpcRes.data.children_count,
       totalAmountCents: rpcRes.data.total_amount_cents,

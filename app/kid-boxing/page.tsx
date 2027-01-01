@@ -107,9 +107,9 @@ export default async function KidBoxingPage() {
           </h1>
 
           <p className="text-sm sm:text-base text-slate-300 max-w-3xl leading-relaxed">
-            Un seul dossier pour toute la famille, sans création de compte obligatoire. Choisissez
-            votre formule, ajoutez vos enfants et parents pratiquants, sélectionnez votre créneau et
-            indiquez votre préférence d&apos;échelonnement en 1, 2 ou 3 fois sans frais.
+            Un seul dossier familial en 4 étapes simples, sans création de compte obligatoire.
+            Choisissez votre formule, renseignez les coordonnées du parent responsable, ajoutez vos
+            enfants puis validez votre récapitulatif final.
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
